@@ -1,0 +1,1 @@
+psql -h /var/tmp/pgnet -p 5536 -U postgres mkui -qc "do \$\$ declare r record; begin for r in select tablename from pg_tables where schemaname='public' and tablename like 'market\\_%' and tablename not in ('market_categories') loop execute 'truncate '||quote_ident(r.tablename)||' cascade'; end loop; end \$\$" 2>&1 | tail -2

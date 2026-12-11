@@ -48,9 +48,15 @@ import ReportsPage from "./pages/ReportsPage";
 import InventoryPage from "./pages/InventoryPage";
 import RetailWorkspace from "./pages/workspaces/RetailWorkspace";
 import NetworkWorkspace from "./pages/workspaces/NetworkWorkspace";
+import MarketWorkspace from "./pages/workspaces/MarketWorkspace";
+import MarketOrdersPage from "./pages/MarketOrdersPage";
+import MarketListingsPage from "./pages/MarketListingsPage";
+import MarketShopPage from "./pages/MarketShopPage";
+import MarketReviewsPage from "./pages/MarketReviewsPage";
 import FindStockPage from "./pages/FindStockPage";
 import NetworkOrdersPage from "./pages/NetworkOrdersPage";
 import MySuppliersPage from "./pages/MySuppliersPage";
+import NetworkProfilePage from "./pages/NetworkProfilePage";
 import MyOffersPage from "./pages/MyOffersPage";
 import MoneyWorkspace from "./pages/workspaces/MoneyWorkspace";
 import PeopleWorkspace from "./pages/workspaces/PeopleWorkspace";
@@ -144,7 +150,13 @@ const PosRoutesInner = () => (
       <Route path="network/find" element={<RequirePermission perm={ROUTE_PERMISSIONS["network/find"]}><FindStockPage /></RequirePermission>} />
       <Route path="network/orders" element={<RequirePermission perm={ROUTE_PERMISSIONS["network/orders"]}><NetworkOrdersPage /></RequirePermission>} />
       <Route path="network/suppliers" element={<RequirePermission perm={ROUTE_PERMISSIONS["network/suppliers"]}><MySuppliersPage /></RequirePermission>} />
+      <Route path="network/profile" element={<RequirePermission perm={ROUTE_PERMISSIONS["network/profile"]}><NetworkProfilePage /></RequirePermission>} />
       <Route path="network/offers" element={<RequirePermission perm={ROUTE_PERMISSIONS["network/offers"]}><MyOffersPage /></RequirePermission>} />
+      <Route path="market" element={<RequirePermission perm={ROUTE_PERMISSIONS["market"]}><MarketWorkspace /></RequirePermission>} />
+      <Route path="market/orders" element={<RequirePermission perm={ROUTE_PERMISSIONS["market/orders"]}><MarketOrdersPage /></RequirePermission>} />
+      <Route path="market/products" element={<RequirePermission perm={ROUTE_PERMISSIONS["market/products"]}><MarketListingsPage /></RequirePermission>} />
+      <Route path="market/shop" element={<RequirePermission perm={ROUTE_PERMISSIONS["market/shop"]}><MarketShopPage /></RequirePermission>} />
+      <Route path="market/reviews" element={<RequirePermission perm={ROUTE_PERMISSIONS["market/reviews"]}><MarketReviewsPage /></RequirePermission>} />
       <Route path="money" element={<RequirePermission perm={ROUTE_PERMISSIONS["money"]}><MoneyWorkspace /></RequirePermission>} />
       <Route path="people" element={<RequirePermission perm={ROUTE_PERMISSIONS["people"]}><PeopleWorkspace /></RequirePermission>} />
       <Route path="comms" element={<RequirePermission perm={ROUTE_PERMISSIONS["comms"]}><MessagesWorkspace /></RequirePermission>} />

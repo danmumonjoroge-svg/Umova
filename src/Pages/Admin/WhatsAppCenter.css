@@ -1,400 +1,264 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+/* ==========================================================================
+   WhatsApp Center
+   Every class is "wa-" prefixed, so nothing here can leak into other Admin
+   pages. Colours come from umova-theme.css; the aliases below add fallbacks
+   so the page still looks right if a theme variable is ever missing.
 
-/* ================= 1. THEME DESIGN SYSTEM ================= */
-:root {
-  --bg-main: #0b0f19;         /* Premium Deep Obsidian */
-  --bg-panel: #131c2e;        /* Dark Slate Workspace Cards */
-  --bg-surface: #1e2942;      /* Elevated Depth Blocks */
-  --text-main: #f8fafc;       /* Clean White Prose */
-  --text-muted: #94a3b8;      /* Secondary Sub-metrics */
-  
-  --accent-emerald: #10b981;  /* Banking Green */
-  --accent-blue: #3b82f6;     /* Link tracking index indicator */
-  --accent-purple: #8b5cf6;   /* Queue pipeline badge */
-  --border-color: #24324f;    /* High-contrast structural boundaries */
+   Phone / tablet: one panel at a time, switched by the tabs.
+   Desktop (>= 1100px): Members | Compose | Outbox side by side, tabs hidden.
+   ========================================================================== */
+
+.wa-page {
+  /* theme aliases (with fallbacks) */
+  --wa-forest:  var(--umova-forest,  #123c2a);
+  --wa-emerald: var(--umova-emerald, #1f7a4d);
+  --wa-gold:    var(--umova-gold,    #d9a441);
+  --wa-dark:    var(--umova-dark,    #0e2a1d);
+  --wa-ivory:   var(--umova-ivory,   #f6f3e8);
+  --wa-white:   var(--umova-white,   #ffffff);
+  --wa-soft:    var(--umova-soft-green, #e6f2ea);
+  --wa-border:  var(--umova-border,  #dcd8c6);
+  --wa-text:    var(--umova-text,    #14382a);
+  --wa-muted:   var(--umova-muted,   #6b7a70);
+
+  /* WhatsApp-flavoured accents used for message bubbles */
+  --wa-bubble:        #e7f6dc;
+  --wa-bubble-edge:   #cfe8bd;
+  --wa-ring:          0 0 0 3px rgba(31, 122, 77, .18);
+  --wa-radius:        16px;
+  --wa-shadow:        0 1px 2px rgba(18, 60, 42, .05), 0 8px 24px -18px rgba(18, 60, 42, .35);
+
+  display: flex; flex-direction: column; gap: 16px;
+  max-width: 1400px; margin: 0 auto; min-width: 0;
+  color: var(--wa-text);
+}
+.wa-page, .wa-page * { box-sizing: border-box; }
+.wa-page button, .wa-page input, .wa-page select, .wa-page textarea { font-family: inherit; }
+.wa-page button { -webkit-tap-highlight-color: transparent; }
+
+/* keyboard focus: visible everywhere, never on mouse click */
+.wa-page :is(button, select, textarea, input):focus-visible {
+  outline: 2px solid var(--wa-emerald); outline-offset: 2px;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* thin scrollbars, scoped to this page only */
+.wa-page .wa-list, .wa-page .wa-compose, .wa-page .wa-out-body, .wa-page textarea {
+  scrollbar-width: thin; scrollbar-color: rgba(18, 60, 42, .28) transparent;
+}
+.wa-page ::-webkit-scrollbar { width: 8px; height: 8px; }
+.wa-page ::-webkit-scrollbar-thumb { background: rgba(18, 60, 42, .25); border-radius: 999px; }
+.wa-page ::-webkit-scrollbar-thumb:hover { background: rgba(18, 60, 42, .4); }
+
+.wa-spin { animation: wa-spin .9s linear infinite; }
+@keyframes wa-spin { to { transform: rotate(360deg); } }
+
+/* ---------- header button ---------- */
+.wa-refresh {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; cursor: pointer;
+  border: 1px solid var(--wa-border); border-radius: 12px;
+  background: var(--wa-white); color: var(--wa-forest);
+  font-size: 14px; font-weight: 700;
+  transition: background .15s, border-color .15s, transform .1s;
+}
+.wa-refresh:hover:not(:disabled) { background: var(--wa-soft); border-color: var(--wa-emerald); }
+.wa-refresh:active:not(:disabled) { transform: scale(.97); }
+.wa-refresh:disabled { opacity: .6; cursor: default; }
+
+/* ---------- tabs (phone / tablet) ---------- */
+.wa-tabs {
+  position: sticky; top: 0; z-index: 5;
+  padding: 6px 0;
+  background: var(--wa-ivory);
 }
 
-.whatsapp-container {
-  padding: 1.75rem;
-  background-color: var(--bg-main);
-  height: 100vh;
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  color: var(--text-main);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden; /* Lock the dashboard safely into view height */
+/* ---------- layout ---------- */
+.wa-grid { display: block; min-width: 0; }
+
+.wa-panel {
+  display: none; flex-direction: column; min-width: 0;
+  padding: 18px; border-radius: var(--wa-radius);
+  background: var(--wa-white); border: 1px solid var(--wa-border);
+  box-shadow: var(--wa-shadow);
+}
+.wa-panel.is-active { display: flex; animation: wa-in .18s ease-out; }
+@keyframes wa-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.wa-title {
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 0 14px; padding-bottom: 12px; flex-shrink: 0;
+  border-bottom: 1px solid var(--wa-border);
+  font-size: 15px; font-weight: 800; letter-spacing: .01em; color: var(--wa-forest);
+}
+.wa-title svg { color: var(--wa-emerald); flex-shrink: 0; }
+.wa-count {
+  margin-left: auto; min-width: 26px; padding: 2px 9px; border-radius: 999px;
+  background: var(--wa-gold); color: var(--wa-dark);
+  font-size: 12px; font-weight: 800; text-align: center; line-height: 1.6;
 }
 
-/* ================= 2. THE TOP COMMAND HEADER ================= */
-.whatsapp-header-wrapper {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1.5rem;
-  background: linear-gradient(135deg, #131c2e 0%, #0f172a 100%);
-  padding: 1.25rem 2rem;
-  border-radius: 16px;
-  border: 1px solid var(--border-color);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
-  margin-bottom: 1.5rem;
-  flex-shrink: 0;
-}
+@media (min-width: 1100px) {
+  .wa-tabs { display: none; }
 
-.whatsapp-title {
-  font-size: 22px;
-  font-weight: 800;
-  background: linear-gradient(120deg, #ffffff 30%, #a7f3d0 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  letter-spacing: -0.03em;
-}
-
-.whatsapp-subtitle {
-  color: var(--text-muted);
-  font-size: 13px;
-  margin-top: 2px;
-  font-weight: 500;
-}
-
-.refresh-btn {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  padding: 10px 18px;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.refresh-btn:hover:not(:disabled) {
-  background: var(--border-color);
-  border-color: var(--accent-emerald);
-  box-shadow: 0 0 15px rgba(16, 185, 129, 0.2);
-}
-
-/* ================= 3. BALANCED ANTI-SQUEEZE DOCK ================= */
-.whatsapp-grid {
-  display: flex;
-  gap: 1.5rem;
-  flex-grow: 1;
-  width: 100%;
-  height: calc(100% - 110px);
-  min-height: 0; /* Keeps layout from breaking native browser height bounds */
-}
-
-/* PANEL 1: Member Registry Sidebar */
-.whatsapp-grid > .whatsapp-panel:nth-child(1) {
-  flex: 0 0 300px; /* Locked down securely so it can never squeeze the center */
-}
-
-/* PANEL 2: THE PROCESSING DESK (Expanded Canvas) */
-.whatsapp-grid > .whatsapp-panel:nth-child(2) {
-  flex: 2 1 0%; /* Spreads dynamically out across the space with maximum priority */
-  background: linear-gradient(180deg, var(--bg-panel) 0%, rgba(19, 28, 46, 0.6) 100%);
-}
-
-/* PANEL 3: Outbox Pipeline Queue */
-.whatsapp-grid > .whatsapp-panel:nth-child(3) {
-  flex: 0 0 350px; /* Fixed functional frame layout width */
-}
-
-/* Responsive Fluid Wrap for Smaller Monitor Displays */
-@media (max-width: 1280px) {
-  .whatsapp-grid {
-    flex-wrap: wrap;
-    overflow-y: auto;
-    height: auto;
+  .wa-grid {
+    display: grid; gap: 18px; align-items: stretch;
+    grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(320px, 370px);
+    /* fills the admin content area without adding a second page scrollbar */
+    height: calc(100dvh - 250px); min-height: 520px;
   }
-  .whatsapp-grid > .whatsapp-panel:nth-child(1),
-  .whatsapp-grid > .whatsapp-panel:nth-child(2),
-  .whatsapp-grid > .whatsapp-panel:nth-child(3) {
-    flex: 1 1 100%; /* Collapse cleanly onto lines instead of compressing components */
-    height: 550px !important;
-  }
+  .wa-panel, .wa-panel.is-active { display: flex; min-height: 0; animation: none; }
+  .wa-list, .wa-compose { overflow-y: auto; min-height: 0; padding-right: 4px; }
 }
 
-/* ================= 4. INTUITIVE WORKSPACE PANELS ================= */
-.whatsapp-panel {
-  background-color: var(--bg-panel);
-  border-radius: 20px;
-  padding: 1.5rem;
-  border: 1px solid var(--border-color);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-width: 0; 
+/* ---------- member search ---------- */
+.wa-search {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  height: 46px; padding: 0 14px; margin-bottom: 12px;
+  border: 1px solid var(--wa-border); border-radius: 12px;
+  background: var(--wa-ivory); color: var(--wa-muted);
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.wa-search:focus-within { border-color: var(--wa-emerald); box-shadow: var(--wa-ring); background: var(--wa-white); }
+.wa-search input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  font-size: 15px; color: var(--wa-text);
+}
+.wa-search input::placeholder { color: var(--wa-muted); }
+
+/* ---------- lists ---------- */
+.wa-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.wa-more { padding: 10px 4px; font-size: 12px; color: var(--wa-muted); text-align: center; }
+
+.wa-member {
+  position: relative;
+  display: flex; flex-direction: column; gap: 3px; width: 100%; min-height: 58px;
+  padding: 11px 14px 11px 18px; text-align: left; cursor: pointer;
+  border: 1px solid var(--wa-border); border-radius: 12px;
+  background: var(--wa-white); color: var(--wa-text);
+  transition: background .15s, border-color .15s, transform .1s;
+}
+.wa-member::before {                      /* left accent bar */
+  content: ""; position: absolute; left: 6px; top: 12px; bottom: 12px; width: 3px;
+  border-radius: 3px; background: transparent; transition: background .15s;
+}
+.wa-member:hover { background: var(--wa-soft); }
+.wa-member:active { transform: scale(.99); }
+.wa-member.is-active { border-color: var(--wa-emerald); background: var(--wa-soft); }
+.wa-member.is-active::before { background: var(--wa-emerald); }
+.wa-member strong { font-size: 14.5px; font-weight: 700; color: var(--wa-forest); overflow-wrap: anywhere; }
+.wa-member small { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12.5px; color: var(--wa-muted); }
+
+.wa-flag {
+  padding: 1px 9px; border-radius: 999px;
+  background: #fbefd2; color: #8a5d0b;
+  font-size: 11px; font-weight: 800; letter-spacing: .02em;
 }
 
-.panel-title {
-  font-size: 11px;
-  font-weight: 800;
-  margin-bottom: 1.25rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+/* ---------- compose ---------- */
+.wa-compose { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; }
+
+.wa-who {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; flex-shrink: 0;
+  border-radius: 14px; border: 1px solid var(--wa-border);
+  border-left: 4px solid var(--wa-emerald);
+  background: linear-gradient(135deg, var(--wa-soft), var(--wa-white));
+}
+.wa-who strong { font-size: 17px; font-weight: 800; color: var(--wa-forest); }
+.wa-who small { font-size: 13px; color: var(--wa-muted); }
+.wa-who .ua-badge { align-self: flex-start; margin-top: 6px; white-space: normal; text-align: left; line-height: 1.4; }
+
+.wa-field { display: flex; flex-direction: column; gap: 7px; }
+.wa-field > span {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  font-size: 13px; font-weight: 700; color: var(--wa-forest);
+}
+.wa-field > span em { font-style: normal; font-weight: 500; font-size: 12px; color: var(--wa-muted); }
+
+.wa-field select, .wa-field textarea {
+  width: 100%; border: 1px solid var(--wa-border); border-radius: 12px;
+  background: var(--wa-white); color: var(--wa-text); outline: none; font-size: 15px;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.wa-field select { min-height: 48px; padding: 0 14px; cursor: pointer; }
+.wa-field select:disabled { opacity: .65; cursor: progress; }
+.wa-field select:focus, .wa-field textarea:focus { border-color: var(--wa-emerald); box-shadow: var(--wa-ring); }
+
+/* the message: reads like a WhatsApp bubble when previewing, plain white when typing */
+.wa-field textarea {
+  min-height: 260px; padding: 14px 16px; resize: vertical;
+  font-size: 14.5px; line-height: 1.6; white-space: pre-wrap;
+}
+.wa-field textarea[readonly] {
+  background: var(--wa-bubble); border-color: var(--wa-bubble-edge);
+  border-radius: 14px 14px 4px 14px; cursor: default;
+}
+.wa-field textarea[readonly]:focus { box-shadow: none; border-color: var(--wa-bubble-edge); }
+.wa-grow { flex: 1; min-height: 0; }
+.wa-grow textarea { flex: 1; }
+
+.wa-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; min-height: 50px; flex-shrink: 0; cursor: pointer;
+  border: 0; border-radius: 14px;
+  background: linear-gradient(135deg, var(--wa-emerald), var(--wa-forest));
+  color: #fff; font-size: 15px; font-weight: 800; letter-spacing: .01em;
+  box-shadow: 0 8px 18px -10px rgba(31, 122, 77, .8);
+  transition: transform .1s, box-shadow .15s, filter .15s;
+}
+.wa-primary:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 10px 22px -10px rgba(31, 122, 77, .9); }
+.wa-primary:active:not(:disabled) { transform: translateY(1px) scale(.995); }
+.wa-primary:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+/* ---------- outbox ---------- */
+.wa-out {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  border: 1px solid var(--wa-border); border-radius: 14px; background: var(--wa-white);
+  transition: border-color .15s, box-shadow .15s;
+}
+.wa-out:hover { border-color: var(--wa-emerald); box-shadow: var(--wa-shadow); }
+.wa-out-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.wa-out-head small { font-size: 12.5px; font-weight: 600; color: var(--wa-muted); font-variant-numeric: tabular-nums; }
+
+.wa-out-body {
+  margin: 0; max-height: 150px; overflow: auto; padding: 11px 14px;
+  border-radius: 12px 12px 3px 12px;
+  background: var(--wa-bubble); border: 1px solid var(--wa-bubble-edge);
+  font: inherit; font-size: 13px; line-height: 1.55; color: var(--wa-text);
+  white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
-/* ================= 5. CORE INNER LIST CONTROLLERS ================= */
-.member-list, 
-.outbox-list, 
-.workflow-deck {
-  flex-grow: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  min-height: 0;
-  padding-right: 6px;
+.wa-out-actions { display: flex; gap: 8px; }
+.wa-send {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 46px; cursor: pointer; border: 0; border-radius: 12px;
+  background: var(--wa-emerald); color: #fff; font-size: 14px; font-weight: 800;
+  transition: filter .15s, transform .1s;
+}
+.wa-send:hover:not(:disabled) { filter: brightness(1.1); }
+.wa-send:active:not(:disabled) { transform: scale(.98); }
+
+.wa-discard {
+  width: 46px; min-height: 46px; flex-shrink: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--wa-border); border-radius: 12px;
+  background: var(--wa-white); color: #a1381b;
+  transition: background .15s, border-color .15s;
+}
+.wa-discard:hover:not(:disabled) { background: #f9e3dc; border-color: #e8b9ab; }
+.wa-send:disabled, .wa-discard:disabled { opacity: .55; cursor: default; }
+
+/* ---------- phones ---------- */
+@media (max-width: 767px) {
+  .wa-panel { padding: 14px; border-radius: 14px; }
+  .wa-field textarea { min-height: 230px; }
+  .wa-refresh { padding: 0 14px; }
+  .wa-out-actions { flex-direction: column; }
+  .wa-discard { width: 100%; }
 }
 
-/* ================= 6. CONTROLS, INPUTS & FORMS ================= */
-.search-input {
-  width: 100%;
-  padding: 14px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--border-color);
-  font-size: 14px;
-  font-weight: 500;
-  color: #fff;
-  margin-bottom: 1.25rem;
-  background-color: var(--bg-surface);
-  outline: none;
-  flex-shrink: 0;
-  transition: all 0.2s ease;
+/* ---------- accessibility ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .wa-spin { animation-duration: 2.4s; }
+  .wa-panel.is-active { animation: none; }
+  .wa-page * { transition: none !important; }
 }
-
-.search-input:focus {
-  border-color: var(--accent-emerald);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 1.25rem;
-  flex-shrink: 0;
-}
-
-.input-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.action-dropdown {
-  width: 100%;
-  padding: 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border-color);
-  background-color: var(--bg-surface);
-  font-size: 14px;
-  font-weight: 600;
-  color: #fff;
-  outline: none;
-  cursor: pointer;
-  transition: border-color 0.2s ease;
-}
-
-.action-dropdown:focus {
-  border-color: var(--accent-blue);
-}
-
-.sub-select-box {
-  background: rgba(251, 191, 36, 0.03);
-  padding: 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(251, 191, 36, 0.15);
-  margin-bottom: 0.5rem;
-  animation: fadeIn 0.25s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-/* ================= 7. PROFILE REGISTER & ACTION CARDS ================= */
-.member-card {
-  border: 1px solid var(--border-color);
-  border-radius: 14px;
-  padding: 14px 16px;
-  margin-bottom: 0.75rem;
-  background: var(--bg-surface);
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.member-card:hover {
-  background: var(--border-color);
-  transform: translateY(-1px);
-}
-
-.member-card.active {
-  border: 2px solid var(--accent-emerald);
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(19, 28, 46, 0.5) 100%);
-  box-shadow: 0 4px 20px -5px rgba(16, 185, 129, 0.3);
-}
-
-.member-name {
-  font-weight: 700;
-  color: #fff;
-  font-size: 14.5px;
-}
-
-/* Context Banner for Current Processing Profile Asset */
-.member-info-box {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(59, 130, 246, 0.05) 100%);
-  border-left: 4px solid var(--accent-emerald);
-  padding: 16px;
-  border-radius: 14px;
-  margin-bottom: 1.5rem;
-  flex-shrink: 0;
-  border-top: 1px solid rgba(16, 185, 129, 0.12);
-  border-right: 1px solid rgba(16, 185, 129, 0.12);
-  border-bottom: 1px solid rgba(16, 185, 129, 0.12);
-}
-
-.member-info-box h2 {
-  font-size: 18px;
-  font-weight: 800;
-  color: #fff;
-  letter-spacing: -0.02em;
-}
-
-/* ================= 8. ADVANCED IDE SYSTEM CODESPACE ================= */
-.preview-area {
-  width: 100%;
-  flex-grow: 1; /* Maximizes vertical viewport utilization inside desk space */
-  min-height: 240px; /* Gives plenty of editing headroom */
-  background: #070a12 !important; 
-  color: #a7f3d0 !important;       
-  font-family: 'JetBrains Mono', monospace;
-  padding: 1.25rem;
-  border-radius: 14px;
-  font-size: 13.5px;
-  line-height: 1.6;
-  border: 1px solid var(--border-color);
-  resize: none;
-}
-
-/* Outbox Pipeline Elements */
-.outbox-card-advanced {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
-  padding: 1.25rem;
-  margin-bottom: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
-}
-
-.badge-type {
-  font-size: 10px;
-  font-weight: 800;
-  background: rgba(139, 92, 246, 0.15);
-  color: #c084fc;
-  padding: 4px 10px;
-  border-radius: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border: 1px solid rgba(139, 92, 246, 0.2);
-}
-
-.badge-phone {
-  font-size: 12px;
-  font-family: 'JetBrains Mono', monospace;
-  color: var(--text-muted);
-}
-
-.outbox-message-body {
-  font-size: 12.5px;
-  color: #cbd5e1;
-  white-space: pre-wrap;
-  background: #070a12;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-color);
-  max-height: 120px;
-  overflow-y: auto;
-  line-height: 1.6;
-}
-
-/* ================= 9. PRIMARY TRANSACTION HARDWARE ================= */
-.btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 14px;
-  border-radius: 14px;
-  font-weight: 700;
-  font-size: 14px;
-  cursor: pointer;
-  border: none;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  width: 100%;
-  flex-shrink: 0;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  color: white;
-  box-shadow: 0 4px 20px rgba(16, 185, 129, 0.25);
-  margin-top: 0.75rem;
-}
-
-.btn-primary:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 25px rgba(16, 185, 129, 0.4);
-}
-
-.btn-dispatch {
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-  color: white;
-  padding: 10px 14px;
-  font-size: 13px;
-  box-shadow: 0 4px 15px rgba(59, 130, 246, 0.2);
-}
-
-.btn-dispatch:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.35);
-}
-
-/* ================= 10. SYSTEM UTILITIES ================= */
-.empty-state {
-  text-align: center;
-  color: var(--text-muted);
-  padding: 4rem 2rem;
-  font-size: 14px;
-  font-weight: 500;
-  border: 2px dashed var(--border-color);
-  border-radius: 16px;
-  background: rgba(30, 41, 66, 0.15);
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* Custom Scrollbars */
-::-webkit-scrollbar { width: 5px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 10px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }

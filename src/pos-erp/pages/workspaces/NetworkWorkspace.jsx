@@ -2,7 +2,7 @@
 // My Business Network landing page: four cards, only the ones this person may use.
 // Each live number comes from the same network functions the screens use; a failed one shows "—", never a made-up figure.
 import React from 'react';
-import { Search, ClipboardList, Users, Store } from 'lucide-react';
+import { Search, ClipboardList, Users, Store, BadgeCheck } from 'lucide-react';
 import { usePermissions } from '../../navigation/PermissionsContext';
 import { networkService } from '../../services/networkService';
 import { WorkspacePage, CardGrid, ActionCard, Stat, useStat } from '../../components/workspace/WorkspaceKit';
@@ -12,6 +12,7 @@ export default function NetworkWorkspace() {
   const canFind = canAny(['purchases.create', 'inventory.view']);
   const canBuy = canAny(['purchases.create', 'inventory.receive']);
   const canSell = canAny(['sales.view', 'sales.create']);
+  const canProfile = canAny(['settings.manage']);
   const canPublish = canAny(['products.manage']);   // publishing is the point of this card; viewing stock alone does not need it
 
   const toAnswer = useStat(async () => (canSell ? (await networkService.myOrders('SALES')).filter((o) => o.status === 'AWAITING_CONFIRMATION').length : null), [canSell]);
@@ -36,6 +37,10 @@ export default function NetworkWorkspace() {
         {canPublish && (
           <ActionCard to="/pos/network/offers" icon={Store} title="My Offers"
             stat={<Stat state={live} />} statLabel="live" description="Publish products for other businesses to find." action="Manage Offers" />
+        )}
+        {canProfile && (
+          <ActionCard to="/pos/network/profile" icon={BadgeCheck} title="My Business Profile"
+            description="How other businesses see you, your places, and getting verified." action="Open" />
         )}
       </CardGrid>
     </WorkspacePage>

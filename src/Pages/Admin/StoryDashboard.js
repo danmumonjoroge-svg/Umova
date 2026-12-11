@@ -6,6 +6,7 @@ import {
 } from "../../services/storyService";
 
 import { supabase } from "../../supabaseClient";
+import { parseVideo } from "../../utils/storyVideo";
 import "./StoryDashboard.css";
 
 export default function StoryDashboard() {
@@ -17,6 +18,10 @@ export default function StoryDashboard() {
     title: "",
     story: "",
   });
+
+  // Optional video: a YouTube / Vimeo link, or a direct .mp4 link. Saved in member_stories.video_url.
+  const [videoUrl, setVideoUrl] = useState("");
+  const video = parseVideo(videoUrl);
 
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -57,7 +62,19 @@ export default function StoryDashboard() {
     setForm({ id: null, name: "", title: "", story: "" });
     setFile(null);
     setPreview(null);
+    setVideoUrl("");
     setEditMode(false);
+  };
+
+  /* ================= VIDEO LINK =================
+     The story itself (text + photo) is still saved by storyService, exactly as before. The video link is saved
+     next to it with one small extra update, so storyService does not have to change. */
+  const saveVideoLink = async (id, url) => {
+    const { error } = await supabase
+      .from("member_stories")
+      .update({ video_url: url ? url.trim() : null })
+      .eq("id", id);
+    if (error) throw error;
   };
 
   /* ================= CREATE ================= */
@@ -71,6 +88,22 @@ export default function StoryDashboard() {
         title: form.title,
         story: form.story,
       });
+
+      // attach the video link to the story that was just created (newest story with this name and title)
+      if (videoUrl.trim()) {
+        try {
+          const { data: made } = await supabase
+            .from("member_stories")
+            .select("id")
+            .eq("name", form.name)
+            .eq("title", form.title)
+            .order("created_at", { ascending: false })
+            .limit(1);
+          if (made && made[0]) await saveVideoLink(made[0].id, videoUrl);
+        } catch (err) {
+          alert("The story was saved, but its video link could not be. Make sure the video_url column exists (see the SQL note), then edit the story and save again.\n\n" + (err.message || ""));
+        }
+      }
 
       await fetchStories();
       reset();
@@ -91,6 +124,7 @@ export default function StoryDashboard() {
     });
 
     setPreview(s.image_url);
+    setVideoUrl(s.video_url || "");
     setEditMode(true);
   };
 
@@ -107,6 +141,16 @@ export default function StoryDashboard() {
         story: form.story,
         existingImage: stories.find((s) => s.id === form.id)?.image_url,
       });
+
+      // save the video link when there is one, or when the story had one and it was cleared
+      const had = stories.find((x) => x.id === form.id)?.video_url;
+      if (videoUrl.trim() || had) {
+        try {
+          await saveVideoLink(form.id, videoUrl);
+        } catch (err) {
+          alert("The story was updated, but its video link could not be saved. Make sure the video_url column exists (see the SQL note).\n\n" + (err.message || ""));
+        }
+      }
 
       await fetchStories();
       reset();
@@ -126,112 +170,160 @@ export default function StoryDashboard() {
   };
 
   return (
-    <div className="story-dashboard">
+    <div className="story-dashboard sd-page">
 
       {/* ================= HEADER ================= */}
       <div className="dashboard-header">
-        <h2>📊 Member Stories CMS</h2>
-        <p>Bank-grade content management system</p>
+        <div>
+          <h2>Member stories</h2>
+          <p>
+            What you publish here appears on the Financial landing page
+            {stories.length > 0 ? ` (${stories.length} ${stories.length === 1 ? "story" : "stories"} so far)` : ""}.
+          </p>
+        </div>
 
         <span className={editMode ? "badge edit" : "badge create"}>
-          {editMode ? "EDIT MODE" : "CREATE MODE"}
+          {editMode ? "Editing a story" : "New story"}
         </span>
       </div>
 
-      {/* ================= FORM PANEL ================= */}
-      <div className="form-card">
+      <div className="sd-layout">
 
-        <div className="form-grid">
+        {/* ================= FORM PANEL ================= */}
+        <div className="form-card">
 
-          <input
-            name="name"
-            placeholder="Member Name"
-            value={form.name}
-            onChange={handleChange}
-          />
+          <div className="form-grid">
 
-          <input
-            name="title"
-            placeholder="Story Title"
-            value={form.title}
-            onChange={handleChange}
-          />
+            <label className="sd-field">
+              <span>Member name</span>
+              <input
+                name="name"
+                placeholder="e.g. Jane Wanjiku"
+                value={form.name}
+                onChange={handleChange}
+              />
+            </label>
 
-          <textarea
-            name="story"
-            placeholder="Member success story..."
-            value={form.story}
-            onChange={handleChange}
-          />
+            <label className="sd-field">
+              <span>Story title</span>
+              <input
+                name="title"
+                placeholder="e.g. From savings to a new shop"
+                value={form.title}
+                onChange={handleChange}
+              />
+            </label>
 
-          <input type="file" onChange={handleFile} />
+            <label className="sd-field sd-wide">
+              <span>Story <em>{form.story.length} characters</em></span>
+              <textarea
+                name="story"
+                placeholder="Member success story..."
+                value={form.story}
+                onChange={handleChange}
+              />
+            </label>
+
+            <label className="sd-field sd-wide">
+              <span>Photo</span>
+              <input type="file" accept="image/*" onChange={handleFile} />
+            </label>
+
+            <label className="sd-field sd-wide">
+              <span>Video link <em>optional</em></span>
+              <input
+                type="url"
+                inputMode="url"
+                placeholder="Paste a YouTube, Vimeo or .mp4 link"
+                value={videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+              />
+              {videoUrl.trim() && !video && (
+                <small className="sd-hint is-bad">That link is not supported. Use a https YouTube or Vimeo link, or a direct .mp4 link.</small>
+              )}
+              {video && <small className="sd-hint is-ok">✓ {video.label} video found. It will play on the Financial page.</small>}
+            </label>
+
+          </div>
+
+          {preview && (
+            <div className="image-preview">
+              <img src={preview} alt="preview" />
+            </div>
+          )}
+
+          {video && (
+            <div className="image-preview sd-video">
+              {video.kind === "embed" ? (
+                <iframe src={video.src} title="Video preview" loading="lazy" allow="encrypted-media; picture-in-picture" allowFullScreen />
+              ) : (
+                <video src={video.src} controls preload="metadata" />
+              )}
+            </div>
+          )}
+
+          <div className="btn-row">
+
+            {!editMode ? (
+              <button onClick={handleCreate} disabled={loading}>
+                {loading ? "Creating..." : "➕ Create Story"}
+              </button>
+            ) : (
+              <>
+                <button onClick={handleUpdate} disabled={loading}>
+                  {loading ? "Updating..." : "💾 Update Story"}
+                </button>
+
+                <button className="cancel" onClick={reset}>
+                  Cancel
+                </button>
+              </>
+            )}
+
+          </div>
 
         </div>
 
-        {preview && (
-          <div className="image-preview">
-            <img src={preview} alt="preview" />
-          </div>
-        )}
+        {/* ================= STORIES GRID ================= */}
+        <div className="stories-grid">
 
-        <div className="btn-row">
-
-          {!editMode ? (
-            <button onClick={handleCreate} disabled={loading}>
-              {loading ? "Creating..." : "➕ Create Story"}
-            </button>
+          {stories.length === 0 ? (
+            <div className="empty">No stories yet. The first one you create will show here.</div>
           ) : (
-            <>
-              <button onClick={handleUpdate} disabled={loading}>
-                {loading ? "Updating..." : "💾 Update Story"}
-              </button>
+            stories.map((s) => (
+              <div className={`story-card${editMode && form.id === s.id ? " is-editing" : ""}`} key={s.id}>
 
-              <button className="cancel" onClick={reset}>
-                Cancel
-              </button>
-            </>
+                <div className="sd-thumb">
+                  {s.image_url ? <img src={s.image_url} alt="" /> : <div className="sd-noimg">No photo</div>}
+                  {s.video_url && <span className="sd-vbadge">▶ Video</span>}
+                </div>
+
+                <div className="story-body">
+                  <h4>{s.name}</h4>
+                  <span className="title">{s.title}</span>
+                  <p>{s.story?.slice(0, 90)}...</p>
+                </div>
+
+                <div className="story-actions">
+
+                  <button onClick={() => startEdit(s)}>
+                    ✏️ Edit
+                  </button>
+
+                  <button
+                    className="danger"
+                    onClick={() => handleDelete(s.id)}
+                  >
+                    🗑 Delete
+                  </button>
+
+                </div>
+
+              </div>
+            ))
           )}
 
         </div>
-
-      </div>
-
-      {/* ================= STORIES GRID ================= */}
-      <div className="stories-grid">
-
-        {stories.length === 0 ? (
-          <div className="empty">No stories available yet</div>
-        ) : (
-          stories.map((s) => (
-            <div className="story-card" key={s.id}>
-
-              <img src={s.image_url} alt="" />
-
-              <div className="story-body">
-                <h4>{s.name}</h4>
-                <span className="title">{s.title}</span>
-                <p>{s.story?.slice(0, 90)}...</p>
-              </div>
-
-              <div className="story-actions">
-
-                <button onClick={() => startEdit(s)}>
-                  ✏️ Edit
-                </button>
-
-                <button
-                  className="danger"
-                  onClick={() => handleDelete(s.id)}
-                >
-                  🗑 Delete
-                </button>
-
-              </div>
-
-            </div>
-          ))
-        )}
-
       </div>
 
     </div>

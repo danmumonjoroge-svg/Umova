@@ -20,6 +20,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import {
   CheckCircle2, XCircle, Ban, RotateCcw, Loader2, Clock, Plus, X, Building2,
 } from "lucide-react";
+import OwnerNav from "./OwnerNav";
 import { supabase } from "../../supabaseClient"; // main app client — this is a platform-admin action, not a POS session
 
 const TABS = [
@@ -83,6 +84,7 @@ export default function POSTenants() {
 
   return (
     <div className="p-8 max-w-5xl mx-auto">
+      <OwnerNav />
       <div className="flex items-start justify-between mb-1">
         <div>
           <h1 className="text-2xl font-black text-slate-800">POS Businesses</h1>

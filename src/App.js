@@ -11,6 +11,12 @@ import AuthPage      from "./components/Auth/AuthPage";
 import AdminLogin    from "./components/Auth/AdminLogin";
 import SetPassword   from "./components/Auth/SetPassword";
 import PublicSite    from "./Public/PublicSite";
+import PublicProducts from "./Public/PublicProducts";   // /products: all four products
+import PublicLanding  from "./Public/PublicLanding";    // /product/:key: landing page for Financial, Chama, My Business, Elimu
+// Financial information pages, opened from the Financial landing page
+import PublicSavingsInfo    from "./Public/PublicSavingsInfo";
+import PublicLoansInfo      from "./Public/PublicLoansInfo";
+import PublicMembershipInfo from "./Public/PublicMembershipInfo";
 
 import DashboardMain from "./components/Dashboard/DashboardMain";
 import MemberHome    from "./components/Dashboard/MemberHome";   // app-style home (replaces DashboardHome; that file can stay on disk)
@@ -56,6 +62,7 @@ import AdminReports           from "./Pages/Admin/Reports";
 import AdminPayments          from "./Pages/Admin/Payments";
 import AdminSettings          from "./Pages/Admin/Settings";
 import AdminStoryDashboard    from "./Pages/Admin/StoryDashboard";
+import AdminWhatsAppCenter    from "./Pages/Admin/WhatsAppCenter";
 import AdminHub               from "./Pages/Admin/AdminHub";
 import AdminWithdrawal        from "./Pages/Admin/Withdrawal";
 import AdminCashBank          from "./Pages/Admin/CashBankManagement";
@@ -75,14 +82,14 @@ import AdminElimuPayments      from "./Pages/Admin/ElimuPayments";
 import AdminElimuSupport       from "./Pages/Admin/ElimuSupportInbox";
 
 // ─────────────────────────────────────────────
-// POS / INVENTORY (Universal Scanning Engine)
+// MY BUSINESS / INVENTORY (Universal Scanning Engine)
 // Self-contained under src/pos-erp/, mirroring the chama-erp-advanced
 // pattern: its own pages/hooks/services/scanning engine. It does NOT
 // get its own login — it's staff-only, so it rides the existing
 // StaffGuard/AdminLayout auth exactly like every other admin page below.
 // ─────────────────────────────────────────────
 import POSApp              from "./pos-erp/POSApp";
-// Elimu school management: its own app and sign-in (same business account as POS), mounted below at /school/*.
+// Elimu school management: its own app and sign-in (same business account as My Business), mounted below at /school/*.
 import ElimuApp            from "./pos-erp/elimu/ElimuApp";
 import ParentApp           from "./pos-erp/elimu/parent/ParentApp";
 import POSPage             from "./pos-erp/pages/POSPage";
@@ -238,6 +245,11 @@ function App() {
     <AndroidBackButton />
     <Routes>
       <Route path="/" element={<PublicSite />} />
+      <Route path="/products" element={<PublicProducts />} />
+      <Route path="/product/:key" element={<PublicLanding />} />
+      <Route path="/financial/savings" element={<PublicSavingsInfo />} />
+      <Route path="/financial/loans" element={<PublicLoansInfo />} />
+      <Route path="/financial/membership" element={<PublicMembershipInfo />} />
       <Route path="/unassigned-onboarding" element={<UnassignedOnboarding />} />
       <Route path="/set-password" element={<SetPassword />} />
 
@@ -306,7 +318,7 @@ function App() {
         screens) and its own routes: /pos, /pos/dashboard, /pos/products,
         /pos/customers, /pos/money ... POSApp.jsx declares those as a nested
         <Routes>, so this parent route MUST end in "/*". It was never mounted
-        before, so every /pos/... URL (including the public site's POS button)
+        before, so every /pos/... URL (including the public site's My Business button)
         hit the catch-all at the bottom and bounced back to the public site "/".
         Deliberately outside StaffGuard: tenants are not Finance staff.
       */}
@@ -319,7 +331,7 @@ function App() {
       */}
       <Route path="/school/*" element={<ElimuApp />} />
 
-      {/* Elimu parent portal: phone number + SMS code, read-only, its own sign-in (not POS, not StaffGuard). */}
+      {/* Elimu parent portal: phone number + SMS code, read-only, its own sign-in (not My Business, not StaffGuard). */}
       <Route path="/parent/*" element={<ParentApp />} />
 
       <Route path="/redirect" element={<PostLoginRedirect />} />
@@ -363,6 +375,7 @@ function App() {
           <Route path="payments" element={<AdminPayments />} />
           <Route path="settings" element={<AdminSettings />} />
           <Route path="stories" element={<AdminStoryDashboard />} />
+          <Route path="whatsapp-center" element={<AdminWhatsAppCenter />} />
 
           {/* Workspace hubs — the bottom tab bar (Money, Loans, More) and the
               sidebar "Overview" links land here. This route was missing, so
@@ -380,7 +393,7 @@ function App() {
           <Route path="journal-entry" element={<AdminJournalEntry />} />
           <Route path="accounting-periods" element={<AdminAccountingPeriods />} />
 
-          {/* POS approvals + Chama oversight + Elimu management (approver roles; nav hides them
+          {/* My Business approvals + Chama oversight + Elimu management (approver roles; nav hides them
               from others, and ApproverOnly blocks direct URL access) */}
           <Route element={<ApproverOnly />}>
             <Route path="pos-admin" element={<AdminPOSHub />} />
@@ -393,10 +406,10 @@ function App() {
             <Route path="elimu/support" element={<AdminElimuSupport />} />
           </Route>
 
-          {/* POS / Inventory (Universal Scanning Engine) — staff-only,
+          {/* My Business / Inventory (Universal Scanning Engine) — staff-only,
               same StaffGuard/AdminLayout as everything else in this block.
               Rides the same login as the rest of the admin area; the
-              "POS Login" button on the public site sends staff to
+              "My Business Login" button on the public site sends staff to
               /admin-login with state={{ from: "/admin/pos" }} so
               AdminLoginRoute lands them here instead of /admin/dashboard
               after signing in. */}

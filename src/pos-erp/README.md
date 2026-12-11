@@ -8,5 +8,5 @@ Order of use
 2. Copy the app files in. In Settings, switch on "My Business Network" (it is opt-in; nobody sees it until then).
 3. Tests (from src/pos-erp):  node --test tests/network_helpers.test.mjs
    SQL scenarios + race (scratch Postgres only):  sh schema/tests/phase36_run.sh      -> expect: TOTAL 100 FAIL 0
-   Screen tests (jsdom + scratch Postgres):  see tests/network-ui/ (npm i react@18 react-dom@18 react-router-dom@6 lucide-react jsdom@24 @testing-library/react@14 @testing-library/dom@9 esbuild pg; sh setup_db.sh; node build.mjs ui.test.jsx dist/ui.test.mjs; node --import ./harness/dom.js --test dist/ui.test.mjs)  -> expect 13 pass.
+   Screen tests (jsdom + scratch Postgres):  see tests/network-ui/ (npm i react@18 react-dom@18 react-router-dom@6 lucide-react jsdom@24 @testing-library/react@14 @testing-library/dom@9 esbuild pg; sh setup_db.sh; node build.mjs ui.test.jsx dist/ui.test.mjs; node --import ./harness/dom.js --test dist/ui.test.mjs)  -> expect 17 pass (run setup_db.sh again before every re-run). Pricing tests: schema/tests/phase56_run.sh.
    (the tests/network-ui paths inside harness/ and ui.test.jsx point at /home/claude/...; adjust them to your machine)

@@ -11,6 +11,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { CheckCircle2, XCircle, Loader2, Clock } from "lucide-react";
+import OwnerNav from "./OwnerNav";
 import { supabase } from "../../supabaseClient";
 
 export default function POSRegistrationRequests() {
@@ -70,6 +71,7 @@ export default function POSRegistrationRequests() {
 
   return (
     <div className="p-8 max-w-4xl mx-auto">
+      <OwnerNav />
       <h1 className="text-2xl font-black text-slate-800 mb-1">POS Registration Requests</h1>
       <p className="text-slate-500 text-sm mb-6">Approve to create a staff account; reject to dismiss.</p>
 

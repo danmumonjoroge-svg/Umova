@@ -10,7 +10,8 @@ async function rpc(name, args) {
   try {
     await c.query("select set_config('test.tenant',$1,false), set_config('test.perms',$2,false)", [who.tenant, who.perms]);
     const keys = Object.keys(args || {});
-    const vals = keys.map((k) => (k === 'p_lines' ? (args[k] == null ? null : JSON.stringify(args[k])) : args[k]));
+    const JSONB = new Set(['p_lines', 'p_price_breaks', 'p_tiers', 'p_changes', 'p_contact_visibility', 'p_opening_hours', 'p_documents']);   // jsonb arguments; real PostgREST JSON-encodes them. uuid[] / text[] arguments stay arrays.
+    const vals = keys.map((k) => (JSONB.has(k) ? (args[k] == null ? null : JSON.stringify(args[k])) : args[k]));
     const sql = `select ${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`;
     globalThis.__rpcLog.push(name);
     const r = await c.query(sql, vals);

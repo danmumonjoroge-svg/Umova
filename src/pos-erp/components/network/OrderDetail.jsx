@@ -7,6 +7,9 @@ import React, { useState } from 'react';
 import { Loader2, Phone } from 'lucide-react';
 import Sheet, { fieldClass } from '../workspace/Sheet';
 import { Notice, Pill, LoadingBlock } from '../CardKit';
+import ShipmentPanel from './ShipmentPanel';
+import ReceivePanel from './ReceivePanel';
+import DisputePanel from './DisputePanel';
 import { Field, KeyValues, ProgressBar, dangerBtn, ghostBtn, primaryBtn, useIdempotentRef, useLoad } from './networkKit';
 import { networkService } from '../../services/networkService';
 import { usePermissions } from '../../navigation/PermissionsContext';
@@ -100,6 +103,7 @@ export default function OrderDetail({ orderId, online, onChanged, onClose }) {
           <button type="button" className={primaryBtn} disabled={busy || !online} onClick={doDispatch}>{busy && <Loader2 size={16} className="animate-spin" />} Mark as sent</button>
         </div>
       )}
+      {panel === 'receive' && <ReceivePanel order={o} online={online} onDone={() => { setPanel(null); order.reload(); onChanged?.(); }} />}
       {['reject', 'cancel', 'dispute'].includes(panel) && (
         <div>
           <Field label={panel === 'dispute' ? 'What is the problem?' : panel === 'cancel' && side === 'BUYER' ? 'Reason (optional)' : 'Reason for the other business'}>
@@ -149,6 +153,9 @@ export default function OrderDetail({ orderId, online, onChanged, onClose }) {
       ]} />
       {o.other_phone && <a href={`tel:${o.other_phone}`} className={`${ghostBtn} mb-3`}><Phone size={15} /> Call {o.other_name}</a>}
 
+      {side && <DisputePanel order={o} side={side} canWrite={side === 'BUYER' ? can('purchases.create') : can('sales.create')} online={online} onChanged={() => { order.reload(); onChanged?.(); }} />}
+      {side && <ShipmentPanel order={o} side={side} canAct={supplier} online={online} />}
+
       {!online && <Notice tone="gold">Connect to the internet to act on this order.</Notice>}
       {panel ? panelBody : (
         <div className="space-y-2">
@@ -160,6 +167,7 @@ export default function OrderDetail({ orderId, online, onChanged, onClose }) {
           {supplier && ['CONFIRMED', 'PREPARING', 'DISPATCHED'].includes(o.status) && remaining && <button type="button" className={o.status === 'CONFIRMED' ? ghostBtn : primaryBtn} disabled={!online} onClick={() => open('dispatch')}>{o.status === 'DISPATCHED' ? 'Send more' : 'Mark as sent'}</button>}
           {supplier && ['CONFIRMED', 'PREPARING'].includes(o.status) && <button type="button" className={dangerBtn} disabled={!online} onClick={() => open('cancel')}>Cancel order</button>}
           {buyer && ['AWAITING_CONFIRMATION', 'CONFIRMED', 'PREPARING'].includes(o.status) && <button type="button" className={dangerBtn} disabled={!online} onClick={() => open('cancel')}>Cancel order</button>}
+          {buyer && ['DISPATCHED', 'PARTIALLY_RECEIVED'].includes(o.status) && lines.some((l) => l.qty_dispatched > l.qty_received) && <button type="button" className={primaryBtn} disabled={!online} onClick={() => open('receive')}>We received the goods</button>}
           {buyer && ['DISPATCHED', 'PARTIALLY_RECEIVED'].includes(o.status) && <button type="button" className={dangerBtn} disabled={!online} onClick={() => open('dispute')}>Report a problem</button>}
           {buyer && ['DISPATCHED', 'PARTIALLY_RECEIVED'].includes(o.status) && <p className="text-[11.5px] text-[#8B8766] text-center">Recording what you received through the network is coming in the next update. Your stock is not changed by this screen.</p>}
           <button type="button" className={ghostBtn} onClick={onClose}>Close</button>

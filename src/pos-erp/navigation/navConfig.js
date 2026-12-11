@@ -22,7 +22,7 @@ import {
   LayoutDashboard, ShoppingCart, ShoppingBag, Package, Boxes, Truck, Users, UserRound,
   Wallet, Receipt, Building2, Home, Repeat, Gauge, FileText, Wrench, Scissors, CalendarClock, MessageSquare,
   Settings, ShieldCheck, Landmark, Smartphone, BarChart3, FileBarChart, HardHat, ClipboardList,
-  Search, Store, Bell, UserCog, RotateCcw, Calculator, Briefcase, ClipboardCheck, Banknote, Coins, Target, Printer, MoreHorizontal, BookUser, BedDouble, DoorOpen, Dumbbell, Factory, ChefHat,
+  Search, Store, BadgeCheck, Bell, UserCog, RotateCcw, Calculator, Briefcase, ClipboardCheck, Banknote, Coins, Target, Printer, MoreHorizontal, BookUser, BedDouble, DoorOpen, Dumbbell, Factory, ChefHat, Star,
 } from 'lucide-react';
 
 // `optIn: true` -- a capability that is NEVER on just because the owner hasn't chosen yet. Existing
@@ -43,6 +43,8 @@ const BUDGET_VIEW_PERMS = ['finance.view'];
 // My Business Network reuses these existing keys (no new permission keys): publish = products.manage, order = purchases.create,
 // receive = inventory.receive, answer/dispatch incoming = sales.create. The database enforces them; this only decides what to show.
 const NETWORK_PERMS = ['products.manage', 'purchases.create', 'inventory.receive', 'sales.view', 'sales.create'];
+// Umova Market (selling to shoppers) uses the same existing keys: products = products.manage, shop settings = settings.manage, orders = sales.view / sales.create.
+const MARKET_PERMS = ['products.manage', 'settings.manage', 'sales.view', 'sales.create'];
 const NETWORK_FIND_PERMS = ['purchases.create', 'inventory.view'];
 const NETWORK_ORDER_PERMS = ['purchases.create', 'inventory.receive', 'sales.view', 'sales.create'];
 
@@ -102,6 +104,17 @@ export const MODULES = [
       { to: '/pos/network/orders', label: 'My Orders', icon: ClipboardList, perm: NETWORK_ORDER_PERMS },
       { to: '/pos/network/suppliers', label: 'My Suppliers', icon: Users, perm: NETWORK_ORDER_PERMS },
       { to: '/pos/network/offers', label: 'My Offers', icon: Package, perm: ['products.manage'] },
+      { to: '/pos/network/profile', label: 'My Business Profile', icon: BadgeCheck, perm: ['settings.manage'] },
+    ],
+  },
+  {
+    key: 'market', perm: MARKET_PERMS, label: 'Umova Market', icon: ShoppingBag, to: '/pos/market', capability: 'network',
+    blurb: 'Sell to shoppers near you: orders, products, reviews',
+    children: [
+      { to: '/pos/market/orders', label: 'Market Orders', icon: ClipboardList, perm: ['sales.view', 'sales.create'] },
+      { to: '/pos/market/products', label: 'My Market Products', icon: Package, perm: ['products.manage'] },
+      { to: '/pos/market/shop', label: 'My Market Shop', icon: Store, perm: ['settings.manage'] },
+      { to: '/pos/market/reviews', label: 'Market Reviews', icon: Star, perm: ['sales.view', 'sales.create'] },
     ],
   },
   {
@@ -263,7 +276,8 @@ export const ROUTE_PERMISSIONS = {
   reports: MONEY_PERMS, financials: MONEY_PERMS,
   customers: PEOPLE_PERMS, folios: PEOPLE_PERMS,
   reversals: ['refunds.request', 'refunds.approve'],
-  'network/find': NETWORK_FIND_PERMS, 'network/orders': NETWORK_ORDER_PERMS, 'network/suppliers': NETWORK_ORDER_PERMS, 'network/offers': ['products.manage'],
+  'network/find': NETWORK_FIND_PERMS, 'network/orders': NETWORK_ORDER_PERMS, 'network/suppliers': NETWORK_ORDER_PERMS, 'network/offers': ['products.manage'], 'network/profile': ['settings.manage'],
+  market: MARKET_PERMS, 'market/orders': ['sales.view', 'sales.create'], 'market/products': ['products.manage'], 'market/shop': ['settings.manage'], 'market/reviews': ['sales.view', 'sales.create'],
   settings: ['settings.manage'], audit: ['audit.view'], staff: ['@owner'],
   reconcile: ['finance.view'], hr: ['employees.manage'], payroll: ['payroll.access'], control: ['audit.view'],
 };

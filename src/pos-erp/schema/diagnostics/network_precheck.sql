@@ -55,3 +55,15 @@ FROM information_schema.triggers
 WHERE trigger_schema = 'public'
   AND event_object_table IN ('lb_products','lb_inventory','lb_purchase_orders','lb_goods_received_notes','lb_sales','lb_stock_movements','lb_suppliers')
 ORDER BY 1, 2;
+
+-- 8. Things phase57_network_admin.sql REQUIRES (run before phase57; each must say true) -------------------------
+SELECT 'phase57: is_pos_session()'         AS needs, to_regprocedure('is_pos_session()') IS NOT NULL AS present
+UNION ALL SELECT 'phase57: auth.uid()',        to_regprocedure('auth.uid()') IS NOT NULL
+UNION ALL SELECT 'phase57: auth.users table',  to_regclass('auth.users') IS NOT NULL
+UNION ALL SELECT 'phase57: pos_staff.auth_user_id', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='pos_staff' AND column_name='auth_user_id')
+UNION ALL SELECT 'phase57: pos_staff.pos_tenant_id', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='pos_staff' AND column_name='pos_tenant_id')
+UNION ALL SELECT 'phase57: pos_tenants.business_name and phone', (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='pos_tenants' AND column_name IN ('business_name','phone','status')) = 3;
+-- The body of is_pos_session() must read the pos_staff_id claim (a normal Umova sign-in has none; a business session has one):
+SELECT pg_get_functiondef('is_pos_session()'::regprocedure) AS is_pos_session_definition;
+-- Nobody who is business staff may be made a platform administrator; list any auth user you plan to use that already appears in pos_staff:
+--   SELECT id, pos_tenant_id, role FROM pos_staff WHERE auth_user_id = '<the auth.users id you plan to make SUPER>';

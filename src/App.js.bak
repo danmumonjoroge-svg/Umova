@@ -70,7 +70,7 @@ import AdminPOSRequests       from "./Pages/Admin/POSRegistrationRequests";
 import AdminChama             from "./Pages/Admin/ChamaAdminDashboard";
 
 // ─────────────────────────────────────────────
-// POS / INVENTORY (Universal Scanning Engine)
+// MY BUSINESS / INVENTORY (Universal Scanning Engine)
 // Self-contained under src/pos-erp/, mirroring the chama-erp-advanced
 // pattern: its own pages/hooks/services/scanning engine. It does NOT
 // get its own login — it's staff-only, so it rides the existing
@@ -299,7 +299,7 @@ function App() {
         screens) and its own routes: /pos, /pos/dashboard, /pos/products,
         /pos/customers, /pos/money ... POSApp.jsx declares those as a nested
         <Routes>, so this parent route MUST end in "/*". It was never mounted
-        before, so every /pos/... URL (including the public site's POS button)
+        before, so every /pos/... URL (including the public site's My Business button)
         hit the catch-all at the bottom and bounced back to the public site "/".
         Deliberately outside StaffGuard: tenants are not Finance staff.
       */}
@@ -366,7 +366,7 @@ function App() {
           <Route path="journal-entry" element={<AdminJournalEntry />} />
           <Route path="accounting-periods" element={<AdminAccountingPeriods />} />
 
-          {/* POS approvals + Chama oversight (approver roles; nav hides them
+          {/* My Business approvals + Chama oversight (approver roles; nav hides them
               from others, and ApproverOnly blocks direct URL access) */}
           <Route element={<ApproverOnly />}>
             <Route path="pos-admin" element={<AdminPOSHub />} />
@@ -375,10 +375,10 @@ function App() {
             <Route path="chama" element={<AdminChama />} />
           </Route>
 
-          {/* POS / Inventory (Universal Scanning Engine) — staff-only,
+          {/* My Business / Inventory (Universal Scanning Engine) — staff-only,
               same StaffGuard/AdminLayout as everything else in this block.
               Rides the same login as the rest of the admin area; the
-              "POS Login" button on the public site sends staff to
+              "My Business Login" button on the public site sends staff to
               /admin-login with state={{ from: "/admin/pos" }} so
               AdminLoginRoute lands them here instead of /admin/dashboard
               after signing in. */}

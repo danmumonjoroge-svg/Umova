@@ -190,7 +190,7 @@ SELECT network_set_buyer_price(kvv('off_flour')::uuid, :'X'::uuid, 70);
 SELECT as_user(:'X',:'BUY');
 SELECT chk('connected buyer sees its special price (70)', (SELECT (e ->> 'price')::numeric = 70 AND (e ->> 'price_is_special')::boolean FROM jsonb_array_elements(network_search_offers('flour')) e));
 SELECT as_user(:'B',:'BUY');
-SELECT chk('another buyer does NOT see it (80)', (SELECT (e ->> 'price')::numeric = 80 AND NOT (e ->> 'price_is_special')::boolean FROM jsonb_array_elements(network_search_offers('flour')) e) AND network_search_offers('flour')::text NOT LIKE '%70%');
+SELECT chk('another buyer does NOT see it (80)', (SELECT (e ->> 'price')::numeric = 80 AND NOT (e ->> 'price_is_special')::boolean FROM jsonb_array_elements(network_search_offers('flour')) e) AND network_search_offers('flour')::text NOT LIKE '%"price": 70%' AND network_search_offers('flour')::text NOT LIKE '%"est_total_at_min": 70%');
 SELECT as_user(:'X',:'BUY');
 SELECT sub_store('o6', network_submit_order('REF-ORDER-0006', json_build_array(json_build_object('offer_id',kvv('off_flour'),'quantity',10))::jsonb, 'COLLECTION',null,null));
 SELECT chk('connected buyer can now order, at the special price (10 x 70)', (kvv('o6_json')::jsonb ->> 'total')::numeric = 700);

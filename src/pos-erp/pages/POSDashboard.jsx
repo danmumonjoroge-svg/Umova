@@ -74,6 +74,7 @@ import { financialReportsService } from "../services/financialReportsService";
 import { reportsService } from "../services/reportsService";
 import { customerService } from "../services/customerService";
 import { supplierService } from "../services/supplierService";
+import SalesTrend from "../components/SalesTrend";
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const isoDaysAgo = (n) => {
@@ -239,7 +240,6 @@ export default function POSDashboard() {
   ].filter(Boolean);
 
   const dateLine = new Date().toLocaleDateString("en-KE", { weekday: "long", day: "numeric", month: "long" });
-  const weekTotal = weekTrend ? weekTrend.reduce((a, v) => a + v, 0) : null;
 
   return (
     <div className="px-3.5 py-3.5 sm:p-6 lg:p-8 max-w-4xl mx-auto min-w-0">
@@ -271,13 +271,7 @@ export default function POSDashboard() {
                   <div className="text-[15px] font-bold">{income ? fmt(income.totalExpenses) : "…"}</div>
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-white/15">
-                <div className="flex items-center justify-between mb-1">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-white/70">This week</div>
-                  <div className="text-[12.5px] font-bold">{weekTotal != null ? fmt(weekTotal) : "…"}</div>
-                </div>
-                {weekTrend ? <WeekTrend values={weekTrend} /> : <div className="h-16 flex items-center justify-center text-white/60 text-sm">Loading…</div>}
-              </div>
+              <SalesTrend tenantId={tenant?.id} weekValues={weekTrend} />
             </>
           ) : (
             <div className="mt-4 rounded-2xl bg-white/10 px-4 py-3 text-[13px] text-white/90">
@@ -378,35 +372,5 @@ function StandTile({ to, icon: Icon, label, value, sub, warn, color }) {
       <div className="text-[16px] font-extrabold text-[#23382B] leading-tight break-words">{value}</div>
       {sub && <div className={`text-[11px] mt-0.5 flex items-center gap-1 ${warn ? "text-[#7a5f1f] font-semibold" : "text-[#6F7461]"}`}>{warn && <AlertTriangle size={11} />}{sub}</div>}
     </Link>
-  );
-}
-
-// Plain CSS bars for the 7 days; today is gold, the best day gets a small crown line. Scaled to the week's own max.
-function WeekTrend({ values }) {
-  const max = Math.max(...values, 1);
-  const best = values.indexOf(Math.max(...values));
-  const labels = [6, 5, 4, 3, 2, 1, 0].map((n) => {
-    const d = new Date(); d.setDate(d.getDate() - n);
-    return d.toLocaleDateString(undefined, { weekday: "short" }).slice(0, 2);
-  });
-  return (
-    <div className="flex items-end justify-between gap-2 h-[84px] mt-1">
-      {values.map((v, i) => {
-        const isToday = i === values.length - 1;
-        const heightPct = Math.max((v / max) * 100, v > 0 ? 8 : 3);
-        return (
-          <div key={i} className="flex-1 flex flex-col items-center justify-end h-full min-w-0">
-            <div className="w-full flex items-end justify-center h-full">
-              <div
-                className={`w-full max-w-[26px] rounded-t-md ${isToday ? "bg-[#E8C65A]" : v > 0 ? "bg-white/45" : "bg-white/15"}`}
-                style={{ height: `${heightPct}%`, outline: v > 0 && i === best && !isToday ? "1.5px solid #E8C65A" : "none" }}
-                title={fmt(v)}
-              />
-            </div>
-            <div className={`text-[10px] mt-1 font-semibold ${isToday ? "text-[#E8C65A]" : "text-white/60"}`}>{labels[i]}</div>
-          </div>
-        );
-      })}
-    </div>
   );
 }

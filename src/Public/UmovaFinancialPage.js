@@ -5,7 +5,7 @@
 // became a 3-product umbrella): hero, trust stats, product cards +
 // modal, membership application form, and member stories. It now
 // lives at /financial instead of "/", and its nav points back up to
-// the Umova homepage instead of carrying Chama/POS links itself.
+// the Umova homepage instead of carrying Chama/My Business links itself.
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
@@ -107,7 +107,8 @@ export default function UmovaFinancialPage() {
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
   const [submitting, setSubmitting] = useState(false);
-  const [submitStatus, setSubmitStatus] = useState(null); // "success" | "error" | null
+  const [submitStatus, setSubmitStatus] = useState(null); // "success" | "error" | "failed" | null
+  // "error" = fields need fixing; "failed" = fields were fine but the request did not go through.
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -123,7 +124,8 @@ export default function UmovaFinancialPage() {
     setErrors((er) => ({ ...er, [name]: validateField(name, value) }));
   };
 
-  const submitApplication = async () => {
+  const submitApplication = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
     const nextErrors = {
       name: validateField("name", form.name),
       phone: validateField("phone", form.phone),
@@ -152,7 +154,8 @@ export default function UmovaFinancialPage() {
       setTouched({});
       setErrors({});
     } catch (err) {
-      setSubmitStatus("error");
+      console.error("[membership application]", err);
+      setSubmitStatus("failed");
     } finally {
       setSubmitting(false);
     }
@@ -434,7 +437,7 @@ export default function UmovaFinancialPage() {
               onClick={() => setProduct(products[key])}
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => { if (e.key === "Enter") setProduct(products[key]); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setProduct(products[key]); } }}
             >
               <div className="product-card-image">
                 <img src={products[key].image} alt={products[key].title} loading="lazy" />
@@ -466,7 +469,7 @@ export default function UmovaFinancialPage() {
             </p>
           </div>
 
-          <div className="form-box" role="form" aria-label="Membership application">
+          <form className="form-box" aria-label="Membership application" onSubmit={submitApplication} noValidate>
             {submitStatus === "success" && (
               <div className="form-alert form-alert--success" role="status">
                 Application submitted successfully. We'll be in touch soon.
@@ -477,11 +480,17 @@ export default function UmovaFinancialPage() {
                 Please fix the highlighted fields before submitting.
               </div>
             )}
+            {submitStatus === "failed" && (
+              <div className="form-alert form-alert--error" role="alert">
+                We couldn't submit your application just now. Please check your connection and try again.
+              </div>
+            )}
 
             <label className="form-field">
               <span>Full Name</span>
               <input
                 name="name"
+                autoComplete="name"
                 placeholder="e.g. Jane Wanjiru"
                 value={form.name}
                 onChange={handleChange}
@@ -494,6 +503,8 @@ export default function UmovaFinancialPage() {
               <span>National ID</span>
               <input
                 name="national_id"
+                inputMode="numeric"
+                autoComplete="off"
                 placeholder="e.g. 12345678"
                 value={form.national_id}
                 onChange={handleChange}
@@ -506,6 +517,9 @@ export default function UmovaFinancialPage() {
               <span>Phone Number</span>
               <input
                 name="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 placeholder="e.g. 0712 345 678"
                 value={form.phone}
                 onChange={handleChange}
@@ -519,6 +533,7 @@ export default function UmovaFinancialPage() {
               <input
                 name="email"
                 type="email"
+                autoComplete="email"
                 placeholder="e.g. jane@example.com"
                 value={form.email}
                 onChange={handleChange}
@@ -529,13 +544,13 @@ export default function UmovaFinancialPage() {
             </label>
 
             <button
+              type="submit"
               className="btn btn-primary btn--full"
-              onClick={submitApplication}
               disabled={submitting}
             >
               {submitting ? "Submitting…" : "Submit Application"}
             </button>
-          </div>
+          </form>
         </div>
       </section>
 
@@ -569,7 +584,7 @@ export default function UmovaFinancialPage() {
                   onClick={() => openStory(s, i)}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === "Enter") openStory(s, i); }}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openStory(s, i); } }}
                 >
                   <div className="story-card-image">
                     <img

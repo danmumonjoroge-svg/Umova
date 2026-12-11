@@ -2,6 +2,7 @@ import {
   Home, Users, CreditCard, FileText, BarChart3, Settings as SettingsIcon,
   DollarSign, BookOpen, TrendingUp, Activity, Store, Building2, ClipboardList,
   Lock, Package, Wallet, Landmark, MoreHorizontal, GraduationCap, LifeBuoy,
+  MessageSquare, Camera,
 } from "lucide-react";
 
 // Single source of truth for Admin navigation. Every `to` is an existing
@@ -36,10 +37,12 @@ export const NAV = [
     ],
   },
   {
-    key: "members", label: "Members", icon: Users, blurb: "Members and their statements",
+    key: "members", label: "Members", icon: Users, blurb: "Members, statements, messaging and stories",
     children: [
       { label: "Members", to: "members", icon: Users, desc: "Register and manage" },
       { label: "Member Statements", to: "member-statements", icon: FileText, desc: "Statements and PDFs" },
+      { label: "WhatsApp Center", to: "whatsapp-center", icon: MessageSquare, desc: "Send statements, receipts and loan notices" },
+      { label: "Member Stories", to: "stories", icon: Camera, desc: "Publish success stories with photo and video" },
     ],
   },
   {
@@ -58,7 +61,6 @@ export const NAV = [
       { label: "Financial Reports", to: "reports", icon: BarChart3, desc: "Standard reports" },
       { label: "ERP Overview", to: "erp-dashboard", icon: Activity, desc: "Organisation snapshot" },
       { label: "Interest Dashboard", to: "interest-dashboard", icon: TrendingUp, desc: "Interest earned" },
-      { label: "Risk Engine", to: "stories", icon: Activity, desc: "Portfolio risk" },
     ],
   },
   {

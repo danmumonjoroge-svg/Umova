@@ -1,7 +1,7 @@
 // src/Public/PublicSite.js
 //
 // Umova homepage. This is the platform-level overview: it introduces
-// Umova as one brand with three products (Financial, Chama, POS) and
+// Umova as one brand with three products (Financial, Chama, My Business) and
 // sends visitors into whichever one they want. It does NOT contain the
 // membership application, stats, or member stories anymore — those are
 // specific to the financial product and now live in
@@ -45,7 +45,7 @@ export default function PublicSite() {
     {
       key: "financial",
       tag: "Financial services",
-      title: "Umova Financial",
+      title: "Financial",
       description: "Savings, loans, and investment plans for individuals and SACCOs.",
       image: "https://images.unsplash.com/photo-1526304640581-d334cdbbf45e",
       route: "/financial",
@@ -55,7 +55,7 @@ export default function PublicSite() {
     {
       key: "chama",
       tag: "Group savings",
-      title: "Umova Chama",
+      title: "Chama",
       description: "Table banking and group savings management for chamas and welfare groups.",
       image: "https://images.unsplash.com/photo-1521791136064-7986c2920216",
       route: "/chama",
@@ -65,17 +65,17 @@ export default function PublicSite() {
     {
       key: "pos",
       tag: "Point of sale",
-      title: "Umova POS",
+      title: "My Business",
       description: "Point of sale, inventory, and supplier management for growing businesses.",
       image: "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d",
       route: "/pos",
       loginRoute: "/pos",
-      navLabel: "POS",
+      navLabel: "My Business",
     },
     {
       key: "elimu",
       tag: "School management",
-      title: "Umova Elimu",
+      title: "Elimu",
       description: "Students, attendance, timetables, exams and school fees for schools of every size.",
       image: "https://images.unsplash.com/photo-1503676260728-1c00da094a0b",
       route: "/elimu",
@@ -162,7 +162,7 @@ export default function PublicSite() {
             <div className="mission-feature">
               <span className="mission-feature-icon" aria-hidden="true">⟳</span>
               <h6>One family, four homes</h6>
-              <p>Financial, Chama, POS and Elimu — each built for its own work, from the same trusted team.</p>
+              <p>Financial, Chama, My Business and Elimu — each built for its own work, from the same trusted team.</p>
             </div>
             <div className="mission-feature">
               <span className="mission-feature-icon" aria-hidden="true">◆</span>
@@ -195,7 +195,7 @@ export default function PublicSite() {
               onClick={() => navigate(p.route)}
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => { if (e.key === "Enter") navigate(p.route); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(p.route); } }}
             >
               <div className="pillar-card-image">
                 <img src={p.image} alt={p.title} loading="lazy" />

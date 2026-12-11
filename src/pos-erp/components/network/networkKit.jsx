@@ -105,3 +105,12 @@ export function useIdempotentRef(prefix) {
     return r.current.id;
   };
 }
+
+/** A labelled on/off switch row (used by the profile and place forms). */
+export const Toggle = ({ on, onChange, title, hint, disabled }) => (
+  <button type="button" role="switch" aria-checked={!!on} disabled={disabled} onClick={() => onChange(!on)}
+    className="w-full flex items-center justify-between gap-3 text-left min-h-[52px] py-2 border-b border-[#F0EACF] disabled:opacity-60">
+    <span className="min-w-0"><span className="block text-[13px] font-semibold text-[#23382B]">{title}</span>{hint && <span className="block text-[11px] text-[#8B8766]">{hint}</span>}</span>
+    <span className={`shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors ${on ? 'bg-[#1F6B45]' : 'bg-[#D8D3B8]'}`}><span className={`block w-5 h-5 rounded-full bg-white transition-transform ${on ? 'translate-x-5' : ''}`} /></span>
+  </button>
+);
