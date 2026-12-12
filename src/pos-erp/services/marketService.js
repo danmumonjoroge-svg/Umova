@@ -14,15 +14,33 @@ async function rpc(name, args) {
 }
 const orNull = (v) => (v === '' || v === undefined ? null : v);
 
+export const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
 export const marketService = {
+  // product photo: the file goes to the shop's own folder in the public 'market-images' bucket (the database allows nothing else), then the address is attached to the product
+  async uploadPhoto(listingId, file) {
+    const ext = PHOTO_TYPES[file?.type];
+    if (!ext) throw Object.assign(new Error('Use a JPG, PNG or WebP picture.'), { code: '22023' });
+    if (file.size > PHOTO_MAX_BYTES) throw Object.assign(new Error('That picture is too big. Use one under 2 MB.'), { code: '22023' });
+    const prof = await rpc('market_my_profile');
+    if (!prof?.exists) throw Object.assign(new Error('Set up your market shop first.'), { code: 'P0413' });
+    const path = `${prof.public_id}/${window.crypto.randomUUID()}.${ext}`;
+    const up = await supabase.storage.from('market-images').upload(path, file, { contentType: file.type, upsert: false, cacheControl: '31536000' });
+    if (up.error) throw up.error;
+    const { data } = supabase.storage.from('market-images').getPublicUrl(path);
+    return rpc('market_set_listing_image', { p_listing_id: listingId, p_url: data.publicUrl });
+  },
+  removePhoto: (listingId) => rpc('market_set_listing_image', { p_listing_id: listingId, p_url: null }),
+
   // shop settings
   myProfile: () => rpc('market_my_profile'),
+  // name, hours, phone, place and pin are NOT sent: they are read from My Business Profile (one place to edit)
   saveProfile: (f) => rpc('market_save_profile', {
-    p_display_name: f.displayName, p_description: orNull(f.description), p_logo_url: orNull(f.logoUrl), p_business_type: f.businessType || 'Shop',
-    p_county: orNull(f.county), p_town: orNull(f.town), p_estate: orNull(f.estate), p_latitude: orNull(f.latitude), p_longitude: orNull(f.longitude), p_share_pin: !!f.sharePin,
-    p_opening_hours: f.openingHours || {}, p_phone: orNull(f.phone), p_show_phone: !!f.showPhone, p_collection_enabled: !!f.collectionEnabled, p_collection_note: orNull(f.collectionNote),
+    p_share_pin: !!f.sharePin, p_show_phone: !!f.showPhone, p_collection_note: orNull(f.collectionNote), p_estate: orNull(f.estate),
     p_delivery_enabled: !!f.deliveryEnabled, p_delivery_fee: orNull(f.deliveryFee), p_delivery_note: orNull(f.deliveryNote), p_is_public: !!f.isPublic,
   }),
+  refreshProfile: () => rpc('market_refresh_profile'),
   // products on the market
   categories: () => rpc('market_categories'),
   myListings: () => rpc('market_my_listings'),

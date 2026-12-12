@@ -81,13 +81,15 @@ export function tiersFromRows(rows, retailPrice) {
 }
 export const rowsFromTiers = (tiers) => (tiers || []).map((t) => ({ minQty: String(t.min_qty), price: String(t.unit_price), kind: t.kind }));
 
-/** Shop form checks before we call the database (the database checks again). Returns an error sentence or null. */
-export function profileError(f) {
-  if (!f.displayName || f.displayName.trim().length < 2) return 'Enter your shop name.';
-  if (!f.town || !f.town.trim()) return 'Enter the town or area, so shoppers can find you.';
-  if (!f.collectionEnabled && !f.deliveryEnabled) return 'Choose at least one way shoppers can receive goods: collect, or you deliver.';
+/** Shop form checks before we call the database (the database checks again). Returns an error sentence or null.
+ *  `biz` is what My Business Profile already holds (name, town, pin, phone, collection): those are never typed again here. */
+export function profileError(f, biz = {}) {
+  if (!biz.display_name || biz.display_name.trim().length < 2) return 'Set your business name in My Business Profile first.';
+  if (f.isPublic && !biz.town) return 'Add your shop place, with the town, in My Business Profile before showing the shop to shoppers.';
+  if (f.isPublic && !biz.collection_enabled && !f.deliveryEnabled) return 'Allow collection (in My Business Profile) or delivery before showing the shop to shoppers.';
   if (f.deliveryEnabled && f.deliveryFee !== '' && f.deliveryFee != null && !(Number(f.deliveryFee) >= 0)) return 'The delivery fee must be zero or more, or leave it empty to agree it with each shopper.';
-  if (f.sharePin && (f.latitude === '' || f.longitude === '' || f.latitude == null || f.longitude == null)) return 'To show your pin on the map, enter its coordinates first.';
+  if (f.sharePin && (biz.latitude == null || biz.longitude == null)) return 'Add a map pin to your shop place in My Business Profile before sharing it.';
+  if (f.showPhone && !biz.phone) return 'Add the business phone number before showing it to shoppers.';
   return null;
 }
 

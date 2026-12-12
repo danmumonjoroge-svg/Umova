@@ -9,42 +9,95 @@
 --         P0413 the order is not in a state that allows this; P0414 prices changed (the message carries the new total).
 
 -- ============================================================ seller: profile ============================================================
+-- ONE PLACE TO EDIT THE BUSINESS. The shop's name, description, logo, type, opening hours, phone, town, county, map pin and "buyers may collect"
+-- are NOT typed again for the market: they are read from My Business Profile (network_business_profiles), its default place
+-- (network_business_locations) and the business phone (pos_tenants). The market keeps only what is market-specific: the public switch,
+-- share-my-pin, show-phone-to-shoppers, pickup note, estate or street words, and its own delivery fee and note.
+-- The copy held in market_seller_profiles exists so search and the public pages stay fast; it is refreshed by _mkt_sync_identity
+-- (on every save here, and by triggers when the Business Profile or its places change, see 0009).
+CREATE OR REPLACE FUNCTION _mkt_identity(p_tenant uuid) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  -- values are tidied to fit the market's own limits, so nothing typed in My Business Profile can ever make the market refuse or fail
+  SELECT jsonb_build_object(
+    'display_name', left(coalesce(nullif(btrim(p.display_name), ''), nullif(btrim(t.business_name), '')), 80),
+    'description', left(nullif(btrim(p.description), ''), 600),
+    'logo_url', CASE WHEN btrim(p.logo_url) ~ '^https://' AND length(btrim(p.logo_url)) <= 500 THEN btrim(p.logo_url) END,
+    'business_type', CASE WHEN length(btrim(coalesce(p.business_types[1], ''))) >= 2 THEN left(btrim(p.business_types[1]), 40) ELSE 'Shop' END,
+    'opening_hours', CASE WHEN jsonb_typeof(p.opening_hours) = 'object' THEN p.opening_hours ELSE '{}'::jsonb END,
+    'collection_enabled', coalesce(p.collection_allowed, true),
+    'phone', CASE WHEN btrim(t.phone) ~ '^\+?[0-9 ]{7,16}$' THEN btrim(t.phone) END,
+    'county', left(nullif(btrim(l.county), ''), 60), 'town', left(nullif(btrim(l.town), ''), 60),
+    'latitude', CASE WHEN l.latitude BETWEEN -90 AND 90 AND l.longitude BETWEEN -180 AND 180 THEN l.latitude END,
+    'longitude', CASE WHEN l.latitude BETWEEN -90 AND 90 AND l.longitude BETWEEN -180 AND 180 THEN l.longitude END)
+  FROM pos_tenants t
+  LEFT JOIN network_business_profiles p ON p.tenant_id = t.id
+  LEFT JOIN LATERAL (SELECT x.county, x.town, x.latitude, x.longitude FROM network_business_locations x WHERE x.tenant_id = t.id AND x.is_active
+                     ORDER BY x.is_default DESC, x.created_at LIMIT 1) l ON true
+  WHERE t.id = p_tenant
+$$;
+REVOKE ALL ON FUNCTION _mkt_identity(uuid) FROM PUBLIC, anon, authenticated;
+
+-- p_keep = true is for the one-time fill of shops that already exist: a value the Business Profile does not have yet leaves the old market value in place.
+CREATE OR REPLACE FUNCTION _mkt_sync_identity(p_tenant uuid, p_keep boolean DEFAULT false) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE i jsonb := _mkt_identity(p_tenant); v_loc boolean;
+BEGIN
+  IF i IS NULL THEN RETURN; END IF;
+  v_loc := (i ->> 'town') IS NOT NULL OR (i ->> 'latitude') IS NOT NULL;
+  UPDATE market_seller_profiles m SET
+    display_name = coalesce(i ->> 'display_name', m.display_name),
+    description = CASE WHEN p_keep THEN coalesce(i ->> 'description', m.description) ELSE i ->> 'description' END,
+    logo_url = CASE WHEN p_keep THEN coalesce(i ->> 'logo_url', m.logo_url) ELSE i ->> 'logo_url' END,
+    business_type = i ->> 'business_type',
+    opening_hours = CASE WHEN p_keep AND (i -> 'opening_hours') = '{}'::jsonb THEN m.opening_hours ELSE i -> 'opening_hours' END,
+    collection_enabled = (i ->> 'collection_enabled')::boolean,
+    phone = CASE WHEN p_keep THEN coalesce(i ->> 'phone', m.phone) ELSE i ->> 'phone' END,
+    county = CASE WHEN v_loc OR NOT p_keep THEN i ->> 'county' ELSE m.county END,
+    town = CASE WHEN v_loc OR NOT p_keep THEN i ->> 'town' ELSE m.town END,
+    latitude = CASE WHEN v_loc OR NOT p_keep THEN (i ->> 'latitude')::numeric ELSE m.latitude END,
+    longitude = CASE WHEN v_loc OR NOT p_keep THEN (i ->> 'longitude')::numeric ELSE m.longitude END,
+    updated_at = now()
+  WHERE m.tenant_id = p_tenant;
+  -- a shop must never stay public, share a pin or show a phone that no longer exists
+  UPDATE market_seller_profiles SET is_public = false WHERE tenant_id = p_tenant AND is_public AND (town IS NULL OR (NOT collection_enabled AND NOT delivery_enabled));
+  UPDATE market_seller_profiles SET share_pin = false WHERE tenant_id = p_tenant AND share_pin AND latitude IS NULL;
+  UPDATE market_seller_profiles SET show_phone = false WHERE tenant_id = p_tenant AND show_phone AND phone IS NULL;
+END $$;
+REVOKE ALL ON FUNCTION _mkt_sync_identity(uuid, boolean) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION market_save_profile(
-  p_display_name text, p_description text DEFAULT NULL, p_logo_url text DEFAULT NULL, p_business_type text DEFAULT 'Shop', p_county text DEFAULT NULL, p_town text DEFAULT NULL, p_estate text DEFAULT NULL,
-  p_latitude numeric DEFAULT NULL, p_longitude numeric DEFAULT NULL, p_share_pin boolean DEFAULT false, p_opening_hours jsonb DEFAULT '{}', p_phone text DEFAULT NULL, p_show_phone boolean DEFAULT false,
-  p_collection_enabled boolean DEFAULT true, p_collection_note text DEFAULT NULL, p_delivery_enabled boolean DEFAULT false, p_delivery_fee numeric DEFAULT NULL, p_delivery_note text DEFAULT NULL,
-  p_is_public boolean DEFAULT false
+  p_share_pin boolean DEFAULT false, p_show_phone boolean DEFAULT false, p_collection_note text DEFAULT NULL, p_estate text DEFAULT NULL,
+  p_delivery_enabled boolean DEFAULT false, p_delivery_fee numeric DEFAULT NULL, p_delivery_note text DEFAULT NULL, p_is_public boolean DEFAULT false
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE v_me uuid; v_id uuid;
+DECLARE v_me uuid; v_id uuid; i jsonb;
 BEGIN
   PERFORM pos_require('settings.manage');
   v_me := _mkt_seller();
-  IF coalesce(length(btrim(p_display_name)), 0) NOT BETWEEN 2 AND 80 THEN RAISE EXCEPTION 'Enter the shop name (2 to 80 characters).' USING ERRCODE = '22023'; END IF;
-  IF p_is_public AND (nullif(btrim(coalesce(p_town, '')), '') IS NULL) THEN RAISE EXCEPTION 'Enter the town before showing the shop to shoppers.' USING ERRCODE = '22023'; END IF;
-  IF p_is_public AND NOT coalesce(p_collection_enabled, false) AND NOT coalesce(p_delivery_enabled, false) THEN RAISE EXCEPTION 'Allow collection or delivery before showing the shop to shoppers.' USING ERRCODE = '22023'; END IF;
-  IF (p_latitude IS NULL) <> (p_longitude IS NULL) THEN RAISE EXCEPTION 'Give both latitude and longitude, or neither.' USING ERRCODE = '22023'; END IF;
-  IF coalesce(p_share_pin, false) AND p_latitude IS NULL THEN RAISE EXCEPTION 'Add a map pin before sharing it.' USING ERRCODE = '22023'; END IF;
-  IF p_opening_hours IS NOT NULL AND jsonb_typeof(p_opening_hours) <> 'object' THEN RAISE EXCEPTION 'Opening hours must be an object.' USING ERRCODE = '22023'; END IF;
-  INSERT INTO market_seller_profiles (tenant_id, display_name, description, logo_url, business_type, county, town, estate, latitude, longitude, share_pin, opening_hours, phone, show_phone,
-      collection_enabled, collection_note, delivery_enabled, delivery_fee, delivery_note, is_public)
-  VALUES (v_me, btrim(p_display_name), nullif(btrim(p_description), ''), nullif(btrim(p_logo_url), ''), coalesce(nullif(btrim(p_business_type), ''), 'Shop'), nullif(btrim(p_county), ''), nullif(btrim(p_town), ''), nullif(btrim(p_estate), ''),
-      p_latitude, p_longitude, coalesce(p_share_pin, false), coalesce(p_opening_hours, '{}'), nullif(btrim(p_phone), ''), coalesce(p_show_phone, false),
-      coalesce(p_collection_enabled, true), nullif(btrim(p_collection_note), ''), coalesce(p_delivery_enabled, false), p_delivery_fee, nullif(btrim(p_delivery_note), ''), coalesce(p_is_public, false))
-  ON CONFLICT (tenant_id) DO UPDATE SET display_name = EXCLUDED.display_name, description = EXCLUDED.description, logo_url = EXCLUDED.logo_url, business_type = EXCLUDED.business_type, county = EXCLUDED.county,
-      town = EXCLUDED.town, estate = EXCLUDED.estate, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude, share_pin = EXCLUDED.share_pin, opening_hours = EXCLUDED.opening_hours,
-      phone = EXCLUDED.phone, show_phone = EXCLUDED.show_phone, collection_enabled = EXCLUDED.collection_enabled, collection_note = EXCLUDED.collection_note, delivery_enabled = EXCLUDED.delivery_enabled,
-      delivery_fee = EXCLUDED.delivery_fee, delivery_note = EXCLUDED.delivery_note, is_public = EXCLUDED.is_public, updated_at = now()
-  RETURNING public_id INTO v_id;
+  i := _mkt_identity(v_me);
+  IF coalesce(length(btrim(i ->> 'display_name')), 0) < 2 THEN RAISE EXCEPTION 'Set your business name in My Business Profile first.' USING ERRCODE = 'P0413'; END IF;
+  IF p_delivery_fee IS NOT NULL AND p_delivery_fee < 0 THEN RAISE EXCEPTION 'The delivery fee cannot be negative.' USING ERRCODE = '22023'; END IF;
+  INSERT INTO market_seller_profiles (tenant_id, display_name) VALUES (v_me, i ->> 'display_name') ON CONFLICT (tenant_id) DO NOTHING;
+  PERFORM _mkt_sync_identity(v_me, false);
+  i := _mkt_identity(v_me);
+  IF p_is_public AND (i ->> 'town') IS NULL THEN RAISE EXCEPTION 'Add your shop place, with the town, in My Business Profile before showing the shop to shoppers.' USING ERRCODE = '22023'; END IF;
+  IF p_is_public AND NOT (i ->> 'collection_enabled')::boolean AND NOT coalesce(p_delivery_enabled, false) THEN RAISE EXCEPTION 'Allow collection (in My Business Profile) or delivery before showing the shop to shoppers.' USING ERRCODE = '22023'; END IF;
+  IF coalesce(p_share_pin, false) AND (i ->> 'latitude') IS NULL THEN RAISE EXCEPTION 'Add a map pin to your shop place in My Business Profile before sharing it.' USING ERRCODE = '22023'; END IF;
+  IF coalesce(p_show_phone, false) AND (i ->> 'phone') IS NULL THEN RAISE EXCEPTION 'Add the business phone number before showing it to shoppers.' USING ERRCODE = '22023'; END IF;
+  UPDATE market_seller_profiles SET share_pin = coalesce(p_share_pin, false), show_phone = coalesce(p_show_phone, false),
+      collection_note = nullif(btrim(p_collection_note), ''), estate = nullif(btrim(p_estate), ''), delivery_enabled = coalesce(p_delivery_enabled, false),
+      delivery_fee = p_delivery_fee, delivery_note = nullif(btrim(p_delivery_note), ''), is_public = coalesce(p_is_public, false), updated_at = now()
+    WHERE tenant_id = v_me RETURNING public_id INTO v_id;
   RETURN jsonb_build_object('ok', true, 'seller_id', v_id);
 END $$;
 
 CREATE OR REPLACE FUNCTION market_my_profile() RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE s market_seller_profiles;
+DECLARE s market_seller_profiles; v_me uuid; i jsonb; v_missing jsonb;
 BEGIN
   PERFORM pos_require('settings.manage', 'products.manage', 'sales.view', 'sales.create');
-  SELECT * INTO s FROM market_seller_profiles WHERE tenant_id = _mkt_seller();
-  IF NOT FOUND THEN RETURN jsonb_build_object('ok', true, 'exists', false); END IF;
-  RETURN to_jsonb(s) - 'tenant_id' || jsonb_build_object('ok', true, 'exists', true);
+  v_me := _mkt_seller(); i := _mkt_identity(v_me);
+  v_missing := to_jsonb(array_remove(ARRAY[CASE WHEN coalesce(length(btrim(i ->> 'display_name')), 0) < 2 THEN 'business name' END,
+                                           CASE WHEN (i ->> 'town') IS NULL THEN 'shop place with a town' END], NULL));
+  SELECT * INTO s FROM market_seller_profiles WHERE tenant_id = v_me;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', true, 'exists', false, 'business', i, 'missing', v_missing); END IF;
+  RETURN (to_jsonb(s) - 'tenant_id') || jsonb_build_object('ok', true, 'exists', true, 'business', i, 'missing', v_missing);
 END $$;
 
 -- ============================================================ seller: listings ============================================================
@@ -122,7 +175,7 @@ DECLARE v_me uuid;
 BEGIN
   PERFORM pos_require('products.manage', 'sales.view');
   v_me := _mkt_seller();
-  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('listing_id', l.id, 'title', l.title, 'category', l.category, 'published', l.is_published, 'retail_price', p.selling_price,
+  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('listing_id', l.id, 'title', l.title, 'image_url', l.image_url, 'category', l.category, 'published', l.is_published, 'retail_price', p.selling_price,
       'on_show', _mkt_visible(l.id),
       'why_hidden', CASE WHEN _mkt_visible(l.id) THEN NULL WHEN NOT l.is_published THEN 'PAUSED' WHEN NOT EXISTS (SELECT 1 FROM market_seller_profiles s WHERE s.tenant_id = l.tenant_id AND s.is_public AND s.status = 'ACTIVE') THEN 'SHOP_NOT_PUBLIC'
                     WHEN p.selling_price IS NULL OR p.selling_price <= 0 THEN 'NO_PRICE' WHEN p.is_active::text <> 'active' THEN 'PRODUCT_INACTIVE' ELSE 'OUT_OF_STOCK' END,
@@ -330,7 +383,7 @@ END $$;
 
 DO $$ DECLARE f text; BEGIN
   FOREACH f IN ARRAY ARRAY[
-    'market_save_profile(text,text,text,text,text,text,text,numeric,numeric,boolean,jsonb,text,boolean,boolean,text,boolean,numeric,text,boolean)', 'market_my_profile()',
+    'market_save_profile(boolean,boolean,text,text,boolean,numeric,text,boolean)', 'market_my_profile()',
     'market_publish_listing(uuid,text,text,text,text,text,text,text,text,numeric)', 'market_set_listing_published(uuid,boolean)', 'market_set_tiers(uuid,jsonb)', 'market_sync_prices()', 'market_my_listings()',
     'market_checkout(text,jsonb,jsonb,text,text,text,numeric)', 'market_my_orders(integer,integer)', 'market_buyer_order_action(uuid,text,text)', 'market_seller_orders(text,integer,integer)',
     'market_seller_order_action(uuid,text,text)'] LOOP

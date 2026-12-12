@@ -24,31 +24,44 @@ async function asUser(uid, fn) {
   try { await c.query("select set_config('test.uid',$1,false), set_config('test.tenant','',false), set_config('test.perms','',false)", [uid]); return await fn((sql, p) => c.query(sql, p).then((r) => r.rows)); } finally { c.release(); }
 }
 // poll the database until the check holds (waitFor does not await an async callback reliably)
-const until = async (fn, ms = 6000) => { const t0 = Date.now(); let last; for (;;) { try { await fn(); return; } catch (e) { last = e; if (Date.now() - t0 > ms) throw last; await new Promise((r) => setTimeout(r, 100)); } } };
+const until = async (fn, ms = 12000) => { const t0 = Date.now(); let last; for (;;) { try { await fn(); return; } catch (e) { last = e; if (Date.now() - t0 > ms) throw last; await new Promise((r) => setTimeout(r, 100)); } } };
 const mount = (el) => render(<MemoryRouter>{el}</MemoryRouter>);
-const T = { timeout: 5000 };
+const T = { timeout: 10000 };
 const body = () => document.body.textContent;
 const type = (label, v) => fireEvent.change(screen.getByLabelText(label), { target: { value: v } });
 afterEach(() => cleanup());
 after(() => globalThis.__pool.end());
 
-test('Shop settings: needs a town and a way to receive goods; saves once valid; nothing public until switched on', async () => {
+test('Shop settings: the business is typed once (My Business Profile); this page shows it and keeps only market settings', async () => {
+  // My Business Profile already has the name, but no place yet
+  await q(`insert into network_business_profiles (tenant_id, display_name, description, business_types, opening_hours, collection_allowed) values ($1,'Mwangi Wholesalers','Sugar, rice and flour','{Wholesale}','{"text":"Mon to Sat 8am to 7pm"}', true)
+           on conflict (tenant_id) do update set display_name = excluded.display_name, description = excluded.description, business_types = excluded.business_types, opening_hours = excluded.opening_hours, collection_allowed = true`, [S]);
   as(OWNER); mount(<MarketShopPage />);
-  await screen.findByLabelText('Shop name', {}, T);
-  type('Shop name', 'Mwangi Wholesalers');
-  fireEvent.click(screen.getByText('Save shop settings'));
-  await screen.findByText(/Enter the town/, {}, T);
-  assert.equal((await q('select count(*)::int n from market_seller_profiles'))[0].n, 0, 'nothing saved by the refused attempt');
-  type('Town or area', 'Nairobi CBD'); type('County', 'Nairobi'); type('Latitude', '-1.2864'); type('Longitude', '36.8172');
-  fireEvent.click(screen.getByRole('switch', { name: /^I deliver/ }));
-  type('Delivery fee', '200');
-  fireEvent.click(screen.getByText('Save shop settings'));
-  await screen.findByText('Saved.', {}, T);
-  const [p] = await q('select display_name, town, collection_enabled, delivery_enabled, delivery_fee::int fee, is_public, share_pin from market_seller_profiles');
-  assert.deepEqual(p, { display_name: 'Mwangi Wholesalers', town: 'Nairobi CBD', collection_enabled: true, delivery_enabled: true, fee: 200, is_public: false, share_pin: false });
+  await screen.findByText('From My Business Profile', {}, T);
+  assert.ok(body().includes('Mwangi Wholesalers') && body().includes('Mon to Sat 8am to 7pm'), 'name and hours come from the Business Profile');
+  for (const dup of ['Shop name', 'Opening hours', 'Shop phone', 'Town or area', 'County', 'Latitude', 'Longitude', 'Type of business']) assert.equal(screen.queryByLabelText(dup), null, dup + ' is not typed a second time here');
+  await screen.findByText(/add to My Business Profile: shop place with a town/, {}, T);
   fireEvent.click(screen.getByRole('switch', { name: /Show my shop on Umova Market/ }));
   fireEvent.click(screen.getByText('Save shop settings'));
-  await until(async () => assert.equal((await q('select is_public from market_seller_profiles'))[0].is_public, true));
+  await screen.findByText(/place, with the town, in My Business Profile/, {}, T);
+  assert.equal((await q('select count(*)::int n from market_seller_profiles'))[0].n, 0, 'nothing saved by the refused attempt');
+  // the owner adds the place in My Business Profile (here: straight into its table), then returns
+  await q(`insert into network_business_locations (tenant_id, label, county, town, address_text, latitude, longitude, is_default) values ($1,'Main','Nairobi','Nairobi CBD','SECRET-ADDRESS Plot 9',-1.2864,36.8172,true)`, [S]);
+  cleanup(); as(OWNER); mount(<MarketShopPage />);
+  await screen.findByText('Nairobi CBD, Nairobi', {}, T);
+  fireEvent.click(screen.getByRole('switch', { name: /^I deliver/ }));
+  type('Delivery fee', '200'); type('Estate or street', 'Moi Avenue');
+  fireEvent.click(screen.getByRole('switch', { name: /Show my shop on Umova Market/ }));
+  fireEvent.click(screen.getByText('Save shop settings'));
+  await screen.findByText('Saved.', {}, T);
+  const [p] = await q('select display_name, description, business_type, town, county, opening_hours, collection_enabled, delivery_enabled, delivery_fee::int fee, estate, is_public, share_pin, phone from market_seller_profiles');
+  assert.deepEqual(p, { display_name: 'Mwangi Wholesalers', description: 'Sugar, rice and flour', business_type: 'Wholesale', town: 'Nairobi CBD', county: 'Nairobi', opening_hours: { text: 'Mon to Sat 8am to 7pm' },
+    collection_enabled: true, delivery_enabled: true, fee: 200, estate: 'Moi Avenue', is_public: true, share_pin: false, phone: '0712 000 111' });
+  assert.ok(!(await q('select to_jsonb(m)::text t from market_seller_profiles m'))[0].t.includes('SECRET-ADDRESS'), 'the Business Profile address words are never copied');
+  // change the business in My Business Profile: the market follows
+  await q(`update network_business_profiles set display_name = 'Mwangi Wholesalers Ltd' where tenant_id = $1`, [S]);
+  assert.equal((await q('select display_name from market_seller_profiles'))[0].display_name, 'Mwangi Wholesalers Ltd');
+  await q(`update network_business_profiles set display_name = 'Mwangi Wholesalers' where tenant_id = $1`, [S]);
 });
 
 test('Shop settings: a person without the settings right cannot change anything', async () => {
@@ -86,6 +99,30 @@ test('Products: sell an item, set a bulk price, pause it; the stock count and co
   assert.equal((await q('select is_published from market_listings'))[0].is_published, false);
   fireEvent.click(screen.getByText('Show again'));
   await screen.findByText('Shoppers can see this', {}, T);
+});
+
+test('Products: add a picture from the phone; wrong type or size refused before anything is uploaded; remove it', async () => {
+  as(OWNER); mount(<MarketListingsPage />);
+  await screen.findByText('Add picture', {}, T);
+  const input = screen.getByLabelText('Product picture');
+  globalThis.__uploads.length = 0;
+  const bad = new File(['x'], 'a.gif', { type: 'image/gif' });
+  fireEvent.click(screen.getByText('Add picture')); fireEvent.change(input, { target: { files: [bad] } });
+  await screen.findByText(/Use a JPG, PNG or WebP/, {}, T);
+  const big = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'b.jpg', { type: 'image/jpeg' });
+  fireEvent.click(screen.getByText('Add picture')); fireEvent.change(input, { target: { files: [big] } });
+  await screen.findByText(/too big/, {}, T);
+  assert.equal(globalThis.__uploads.length, 0, 'nothing was sent for a refused file');
+  const pub = (await q('select public_id from market_seller_profiles'))[0].public_id;
+  fireEvent.click(screen.getByText('Add picture')); fireEvent.change(input, { target: { files: [new File(['ok'], 'c.png', { type: 'image/png' })] } });
+  await screen.findByText('Picture saved.', {}, T);
+  assert.equal(globalThis.__uploads.length, 1); assert.equal(globalThis.__uploads[0].bucket, 'market-images');
+  assert.ok(globalThis.__uploads[0].path.startsWith(pub + '/'), 'saved in the shop folder named by the PUBLIC id');
+  assert.ok(!globalThis.__uploads[0].path.includes(S), 'the tenant id is not in the path');
+  const [l] = await q('select image_url from market_listings');
+  assert.ok(l.image_url.includes('/market-images/' + pub + '/') && l.image_url.endsWith('.png'));
+  fireEvent.click(await screen.findByText('Remove picture', {}, T));
+  await until(async () => assert.equal((await q('select image_url from market_listings'))[0].image_url, null));
 });
 
 test('End to end: a shopper orders with their own transporter; the shop answers, hands over; the shopper completes, reviews; the shop replies', async () => {

@@ -32,13 +32,17 @@ test('bulk prices: valid rows pass, bad rows say why', () => {
 });
 test('shop form: needs a name, a town and at least one way to receive goods', () => {
   const ok = { displayName: 'Juma', town: 'CBD', collectionEnabled: true };
-  assert.equal(profileError(ok), null);
-  assert.match(profileError({ ...ok, displayName: 'J' }), /shop name/);
-  assert.match(profileError({ ...ok, town: '' }), /town/);
-  assert.match(profileError({ ...ok, collectionEnabled: false }), /at least one way/);
-  assert.match(profileError({ ...ok, deliveryEnabled: true, deliveryFee: '-5' }), /zero or more/);
-  assert.equal(profileError({ ...ok, deliveryEnabled: true, deliveryFee: '' }), null);   // empty = agreed with the shopper
-  assert.match(profileError({ ...ok, sharePin: true, latitude: '', longitude: '' }), /coordinates/);
+  const biz = { display_name: 'Juma', town: 'Nairobi', collection_enabled: true, latitude: -1.2, longitude: 36.8, phone: '0712 345 678' };
+  assert.equal(profileError(ok, biz), null);
+  assert.match(profileError(ok, { ...biz, display_name: 'J' }), /business name in My Business Profile/);
+  assert.match(profileError({ ...ok, isPublic: true }, { ...biz, town: null }), /place, with the town, in My Business Profile/);
+  assert.equal(profileError({ ...ok, isPublic: false }, { ...biz, town: null }), null, 'a private shop needs no town yet');
+  assert.match(profileError({ ...ok, isPublic: true, deliveryEnabled: false }, { ...biz, collection_enabled: false }), /Allow collection/);
+  assert.equal(profileError({ ...ok, isPublic: true, deliveryEnabled: true }, { ...biz, collection_enabled: false }), null);
+  assert.match(profileError({ ...ok, deliveryEnabled: true, deliveryFee: '-5' }, biz), /zero or more/);
+  assert.equal(profileError({ ...ok, deliveryEnabled: true, deliveryFee: '' }, biz), null);   // empty = agreed with the shopper
+  assert.match(profileError({ ...ok, sharePin: true }, { ...biz, latitude: null, longitude: null }), /map pin/);
+  assert.match(profileError({ ...ok, showPhone: true }, { ...biz, phone: null }), /business phone/);
 });
 test('errors become sentences; raw database text never reaches the screen', () => {
   assert.match(mapMarketError({ code: '42501', message: 'permission denied for table x' }).message, /permission/);
