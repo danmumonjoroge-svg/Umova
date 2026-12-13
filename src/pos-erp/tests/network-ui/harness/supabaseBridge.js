@@ -22,4 +22,10 @@ async function rpc(name, args) {
     return { data: null, error: { code: e.code, message: e.message, details: e.detail } };
   } finally { c.release(); }
 }
-export const posSupabase = { rpc };
+// storage stand-in: records what would be uploaded and returns the address Supabase would give (no real storage is exercised)
+globalThis.__uploads = globalThis.__uploads || [];
+const storage = { from: (bucket) => ({
+  upload: async (path, file, opts) => { globalThis.__uploads.push({ bucket, path, type: opts?.contentType, size: file.size }); return { data: { path }, error: null }; },
+  getPublicUrl: (path) => ({ data: { publicUrl: `https://test.supabase.co/storage/v1/object/public/${bucket}/${path}` } }),
+}) };
+export const posSupabase = { rpc, storage };

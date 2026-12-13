@@ -11,6 +11,7 @@ import VerifySheet from '../components/network/VerifySheet';
 import { usePermissions } from '../navigation/PermissionsContext';
 import { networkService } from '../services/networkService';
 import { singleFlight } from '../utils/singleFlight';
+import { DAYS, rowsFromHours, hasWeek, validateRows, hoursValue } from '../utils/openingHours';
 import { TRADE_ROLES, mapNetworkError, parseFreeDelivery, typesFromText, verificationText } from '../utils/networkHelpers';
 
 function ProfileForm({ profile, canEdit, onSaved }) {
@@ -20,7 +21,10 @@ function ProfileForm({ profile, canEdit, onSaved }) {
   const [roles, setRoles] = useState(profile.trade_roles || []);
   const [listed, setListed] = useState(!!profile.public_listing);
   const [phone, setPhone] = useState(!!profile.contact_visibility?.phone);
-  const [hours, setHours] = useState(profile.opening_hours?.text || '');
+  const [rows, setRows] = useState(() => rowsFromHours(profile.opening_hours));
+  const [note, setNote] = useState(hasWeek(profile.opening_hours) ? (profile.opening_hours?.note || '') : (profile.opening_hours?.text || ''));   // an old free-text entry stays as the note
+  const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const copyMonday = () => setRows((rs) => rs.map((r, i) => (i === 0 || i > 4 ? r : { ...r, open: rs[0].open, from: rs[0].from, to: rs[0].to })));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);   // { tone, text }
   const toggleRole = (v) => setRoles((rs) => (rs.includes(v) ? rs.filter((r) => r !== v) : [...rs, v]));
@@ -28,11 +32,12 @@ function ProfileForm({ profile, canEdit, onSaved }) {
   const save = singleFlight('profile-save', async () => {
     setMsg(null);
     if (name.trim().length < 2) return setMsg({ tone: 'bad', text: 'The business name must be at least 2 letters.' });
+    const bad = validateRows(rows); if (bad) return setMsg({ tone: 'bad', text: bad });
     setBusy(true);
     try {
       await networkService.saveProfile({
         displayName: name.trim(), description: about.trim(), businessTypes: typesFromText(types), tradeRoles: roles, publicListing: listed,
-        contactVisibility: { phone }, openingHours: hours.trim() ? { text: hours.trim() } : {},
+        contactVisibility: { phone }, openingHours: hoursValue(rows, note),
       });
       setMsg({ tone: 'good', text: 'Saved.' }); onSaved?.();
     } catch (e) { setMsg({ tone: 'bad', text: mapNetworkError(e).message }); } finally { setBusy(false); }
@@ -49,7 +54,22 @@ function ProfileForm({ profile, canEdit, onSaved }) {
         <span className="block text-[12px] font-bold text-[#4B5646] mb-1">On the network I…</span>
         {TRADE_ROLES.map((r) => <Toggle key={r.value} on={roles.includes(r.value)} disabled={!canEdit} onChange={() => toggleRole(r.value)} title={r.label} />)}
       </div>
-      <Field label="Opening hours"><input value={hours} maxLength={200} disabled={!canEdit} onChange={(e) => setHours(e.target.value)} placeholder="Mon–Sat 8am–6pm" className={fieldClass} /></Field>
+      <div className="mb-3" data-hours>
+        <span className="block text-[12px] font-bold text-[#4B5646] mb-1">Opening hours (Kenya time)</span>
+        <p className="text-[11px] text-[#6B7566] mb-1">Shoppers can filter for shops that are open now. A day left off is shown as closed. For after midnight, close at an earlier time than you open.</p>
+        {DAYS.map(([key, name]) => { const r = rows.find((x) => x.key === key); return (
+          <div key={key} className="flex items-center gap-2 mb-1" data-day={key}>
+            <span className="w-[84px] text-[12px]">{name}</span>
+            <label className="flex items-center gap-1 text-[12px] w-[64px]"><input type="checkbox" aria-label={`${name} open`} checked={r.open} disabled={!canEdit} onChange={(e) => setRow(key, { open: e.target.checked })} />{r.open ? 'Open' : 'Closed'}</label>
+            {r.open && <>
+              <input type="time" aria-label={`${name} opens`} value={r.from} disabled={!canEdit} onChange={(e) => setRow(key, { from: e.target.value })} className={fieldClass} />
+              <span>–</span>
+              <input type="time" aria-label={`${name} closes`} value={r.to === '24:00' ? '23:59' : r.to} disabled={!canEdit} onChange={(e) => setRow(key, { to: e.target.value })} className={fieldClass} />
+            </>}
+          </div>); })}
+        {canEdit && <button type="button" className={ghostBtn} onClick={copyMonday}>Copy Monday to Tuesday–Friday</button>}
+      </div>
+      <Field label="Note about opening times" hint="For example: closed on public holidays."><input value={note} maxLength={120} disabled={!canEdit} onChange={(e) => setNote(e.target.value)} className={fieldClass} /></Field>
       <Toggle on={listed} disabled={!canEdit} onChange={setListed} title="Let any business see my profile" hint="Off: only businesses you are connected with can open it." />
       <Toggle on={phone} disabled={!canEdit} onChange={setPhone} title="Show my phone number on my profile" hint="Off by default." />
       {canEdit && <button type="button" className={`${primaryBtn} mt-3`} disabled={busy} onClick={save}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save profile</button>}

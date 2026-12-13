@@ -2,7 +2,7 @@
 // My Market Products: the items this shop has chosen to sell on Umova Market. Reuses the existing items (productService): no second product list.
 // The selling price always comes from My Items; the exact stock is never shown to shoppers (they only see whether an item can be bought).
 // Pausing or removing a product here never touches the item, its stock or any past order.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ImageIcon, RefreshCw } from 'lucide-react';
 import { FitPage, AddButton, SearchBox, MiniStats, DataCard, IconTile, TextBtn, Notice, LoadingBlock, EmptyBlock } from '../components/CardKit';
 import Sheet, { fieldClass } from '../components/workspace/Sheet';
@@ -115,6 +115,18 @@ export default function MarketListingsPage() {
   const onShow = rows.filter((r) => r.on_show).length;
   const titles = new Set(rows.map((r) => r.title));
 
+  const fileRef = useRef(null);
+  const [photoFor, setPhotoFor] = useState(null);
+  const pickPhoto = (r) => { setPhotoFor(r); setErr(null); setNote(null); fileRef.current?.click(); };
+  const onFile = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = ''; const r = photoFor; if (!file || !r) return;
+    setBusyId(r.listing_id);
+    try { await marketService.uploadPhoto(r.listing_id, file); setNote('Picture saved.'); await list.reload(); } catch (x) { setErr(mapMarketError(x).message); } finally { setBusyId(null); setPhotoFor(null); }
+  };
+  const dropPhoto = async (r) => {
+    setBusyId(r.listing_id); setErr(null);
+    try { await marketService.removePhoto(r.listing_id); await list.reload(); } catch (x) { setErr(mapMarketError(x).message); } finally { setBusyId(null); }
+  };
   const toggle = async (r) => {
     if (busyId) return; setBusyId(r.listing_id); setErr(null);
     try { await marketService.setPublished(r.listing_id, !r.published); await list.reload(); } catch (e) { setErr(mapMarketError(e).message); } finally { setBusyId(null); }
@@ -140,7 +152,10 @@ export default function MarketListingsPage() {
             big={{ value: money(r.retail_price) }} metrics={r.tiers?.length ? [{ label: 'Bulk prices', value: String(r.tiers.length) }] : undefined}
             actions={canManage ? (<>
               <TextBtn onClick={() => toggle(r)} disabled={busyId === r.listing_id}>{r.published ? 'Pause' : 'Show again'}</TextBtn>
-              <TextBtn onClick={() => setTiering(r)}>Bulk prices</TextBtn></>) : null} />))}</div>}
+              <TextBtn onClick={() => setTiering(r)}>Bulk prices</TextBtn>
+              <TextBtn onClick={() => pickPhoto(r)} disabled={busyId === r.listing_id}>{r.image_url ? 'Change picture' : 'Add picture'}</TextBtn>
+              {r.image_url && <TextBtn onClick={() => dropPhoto(r)} disabled={busyId === r.listing_id}>Remove picture</TextBtn>}</>) : null} />))}</div>}
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label="Product picture" onChange={onFile} />
       {picking && <PickProduct publishedTitles={titles} onClose={() => setPicking(false)} onPick={(p) => { setPicking(false); setPublishing(p); }} />}
       {publishing && <PublishForm product={publishing} onClose={() => setPublishing(null)} onSaved={list.reload} />}
       {tiering && <TiersSheet listing={tiering} onClose={() => setTiering(null)} onSaved={list.reload} />}

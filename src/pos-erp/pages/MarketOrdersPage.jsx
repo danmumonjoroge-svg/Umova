@@ -7,12 +7,14 @@ import { Phone, Truck } from 'lucide-react';
 import { FitPage, FilterChips, Pill, LoadingBlock, EmptyBlock, Notice } from '../components/CardKit';
 import { OfflineBanner, useLoad, useOnline, primaryBtn, ghostBtn, dangerBtn } from '../components/network/networkKit';
 import { marketService } from '../services/marketService';
+import OrderMapPanel from '../components/market/OrderMapPanel';
 import { usePermissions } from '../navigation/PermissionsContext';
 import { FILTERS, channelLabel, handoverHint, mapMarketError, money, needsReason, orderLabel, orderTone, sellerActions, VEHICLE_LABEL } from '../utils/marketHelpers';
 
 function OrderCard({ o, canAct, busy, onAct }) {
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
+  const [mapOpen, setMapOpen] = useState(false);
   const acts = canAct ? sellerActions(o) : [];
   const hint = handoverHint(o);
   const cls = { primary: primaryBtn, ghost: ghostBtn, danger: dangerBtn };
@@ -37,6 +39,9 @@ function OrderCard({ o, canAct, busy, onAct }) {
           <a href={`tel:${o.transporter.phone}`} className="text-[#1F6B45] font-semibold">{o.transporter.phone}</a>
           {o.transporter.responsible_for_goods && <p className="mt-1 text-[11.5px] text-[#6F7461]">Handed over. The transporter is responsible for the goods.</p>}
         </div>)}
+      {o.fulfilment !== 'COLLECTION' && ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'DISPATCHED', 'COLLECTED'].includes(o.status) && (
+        <button type="button" className="mt-2 text-[12px] font-semibold text-[#1F6B45] underline" aria-expanded={mapOpen} onClick={() => setMapOpen((v) => !v)}>{mapOpen ? 'Hide map' : 'Show on map'}</button>)}
+      {mapOpen && <OrderMapPanel order={o} />}
       {hint && o.status === 'READY' && <p className="mt-2 text-[11.5px] text-[#6B4F0B] bg-[#FBF3D5] rounded-lg px-2 py-1">{hint}</p>}
       {o.seller_note && <p className="mt-1 text-[12px] text-[#5E6350]">Your note: {o.seller_note}</p>}
       {acts.length > 0 && !declining && (

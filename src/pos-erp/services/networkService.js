@@ -119,6 +119,9 @@ export const networkService = {
   orderDelivery: (orderId) => rpc('network_order_delivery_view', { p_order_id: orderId }),   // how delivery was priced on an order; each side sees its own view
   // Trips (phase61): after the goods are marked as sent, the supplier records the vehicle and driver and moves the trip forward. Both sides read.
   orderShipments: (orderId) => rpc('network_order_shipments', { p_order_id: orderId }),
+  // Order on a map (0015): which of my places this order leaves from (supplier) or arrives at (buyer); the other side's pin shows only while the order is live.
+  orderMap: (orderId) => rpc('network_order_map', { p_order_id: orderId }),
+  setOrderPlace: (orderId, side, locationId) => rpc('network_set_order_place', { p_order_id: orderId, p_side: side, p_location_id: locationId || null }),
   addShipment: ({ orderId, clientRef, vehicle, driverName, driverPhone, expectedDate, note }) => rpc('network_add_shipment', {
     p_order_id: orderId, p_client_reference: clientRef, p_vehicle: vehicle, p_driver_name: driverName || null, p_driver_phone: driverPhone || null,
     p_expected_date: expectedDate || null, p_note: note || null,

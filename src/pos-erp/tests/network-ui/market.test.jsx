@@ -197,3 +197,69 @@ test('Declining needs a reason, and frees the stock; a viewer gets no buttons', 
   await until(async () => assert.equal((await q("select status from market_orders where buyer_name = 'Otieno'"))[0].status, 'REJECTED'));
   assert.equal((await q('select count(*)::int n from market_reservations where status = $1', ['ACTIVE']))[0].n, before, 'the reserved stock came back');
 });
+
+test('Maps: the shop sees the shopper\'s place and its own point, shares its vehicle\'s location only while on the way, and can stop', async () => {
+  const shop = (await q('select public_id from market_seller_profiles'))[0].public_id;
+  const listing = (await q('select id from market_listings'))[0].id;
+  const oid = await asUser(U1, async (sql) => {
+    await sql('select market_checkout($1,$2::jsonb,$3::jsonb,$4,$5)', ['REF-UI-0003', JSON.stringify([{ listing_id: listing, qty: 1 }]), JSON.stringify({ [shop]: { method: 'SELLER_DELIVERY', address: 'Plot 9, Ngong Road' } }), 'Achieng', '0733 111 222']);
+    const id = (await sql("select id from market_orders where buyer_name = 'Achieng'"))[0].id;
+    await sql('select market_set_delivery_pin($1, -1.31234, 36.77123)', [id]); return id;
+  });
+  as(OWNER); mount(<MarketOrdersPage />);
+  let c = (await screen.findByText('Achieng', {}, T)).closest('article');
+  fireEvent.click(within(c).getByText('Show on map'));
+  await until(() => { if (!document.querySelector('[data-ordermap] .geo-drop') || !document.querySelector('[data-ordermap] .geo-shop')) throw new Error('pins not drawn yet'); });
+  assert.match(body(), /in a straight line/); assert.match(body(), /by road \(estimate\)/);
+  assert.equal(document.querySelector('[data-ordermap] .geo-courier'), null, 'no vehicle before dispatch');
+  assert.equal(screen.queryByText('Share my location'), null, 'cannot share before the goods are on the way');
+  assert.ok(document.querySelector('[data-ordermap] a[href*="destination=-1.31234,36.77123"]'), 'directions to the shopper');
+  fireEvent.click(within(c).getByText('Accept order'));
+  await until(async () => assert.equal((await q('select status from market_orders where id=$1', [oid]))[0].status, 'ACCEPTED'));
+  fireEvent.click(screen.getByText(/In progress/)); c = (await screen.findByText('Achieng', {}, T)).closest('article');
+  fireEvent.click(within(c).getByText('Mark ready'));
+  await until(async () => assert.equal((await q('select status from market_orders where id=$1', [oid]))[0].status, 'READY'));
+  await until(() => { const x = screen.getByText('Achieng').closest('article'); within(x).getByText('Out for delivery'); });   // wait for the list to redraw
+  c = screen.getByText('Achieng').closest('article');
+  fireEvent.click(within(c).getByText('Out for delivery'));
+  await until(async () => assert.equal((await q('select status from market_orders where id=$1', [oid]))[0].status, 'DISPATCHED'));
+  // a phone with a position
+  Object.defineProperty(globalThis.navigator, 'geolocation', { configurable: true, value: { watchPosition: (ok) => { setTimeout(() => ok({ coords: { latitude: -1.295, longitude: 36.81, accuracy: 9 } }), 10); return 1; }, clearWatch() {} } });
+  await until(() => { const x = screen.getByText('Achieng').closest('article'); if (within(x).queryByText('Mark ready') || within(x).queryByRole('button', { name: 'Out for delivery' })) throw new Error('list not refreshed'); });
+  c = screen.getByText('Achieng').closest('article');
+  if (within(c).queryByText('Show on map')) fireEvent.click(within(c).getByText('Show on map'));   // the card may be redrawn after the status change
+  const share = await screen.findByText('Share my location', {}, T);
+  fireEvent.click(share);
+  await until(async () => assert.equal(Number((await q('select lat::float8 lat from market_delivery_live where order_id=$1', [oid]))[0]?.lat), -1.295));
+  const seen = await asUser(U1, async (sql) => (await sql('select market_track_order($1) r', [oid]))[0].r);
+  assert.equal(seen.courier.by, 'seller'); assert.ok(seen.on_the_way, 'the shopper sees the vehicle');
+  fireEvent.click(await screen.findByText('Stop sharing', {}, T));
+  await until(async () => assert.equal((await q('select count(*)::int n from market_delivery_live where order_id=$1', [oid]))[0].n, 0));
+  await screen.findByText('Share my location', {}, T);
+});
+
+test('Other places: the owner chooses which places show on the market; nothing is typed twice; a place without a town is refused; a viewer cannot change anything', async () => {
+  await q(`insert into network_business_locations (tenant_id, label, county, town, address_text, latitude, longitude, is_default) values ($1,'Westlands Branch','Nairobi','Westlands','SECRET-ADDRESS Mall 3',-1.2676,36.8108,false), ($1,'Roadside Pick-up','Nairobi',null,'SECRET-ADDRESS Gate',-1.29,36.78,false)`, [S]);
+  as(OWNER); mount(<MarketShopPage />);
+  await screen.findByText('Other places on Umova Market', {}, T);
+  const row = (await screen.findByText('Westlands Branch', {}, T)).closest('li');
+  assert.ok(!body().includes('SECRET-ADDRESS'), 'address words are never shown on this page');
+  assert.equal(within(row).queryByLabelText(/Latitude|Longitude|Town/), null, 'nothing about the place is typed again here');
+  type('Kind of Westlands Branch', 'COLLECTION_POINT');
+  fireEvent.click(within(row).getByRole('switch', { name: /Show Westlands Branch on Umova Market/ }));
+  fireEvent.click(within(row).getByRole('switch', { name: /Show Westlands Branch on the map/ }));
+  type('Note for Westlands Branch', 'Ground floor, next to the pharmacy');
+  fireEvent.click(within(row).getByText('Save Westlands Branch'));
+  await within(row).findByText('Saved.', {}, T);
+  const [p] = await q(`select p.kind, p.is_public, p.share_pin, p.note from market_shop_places p join network_business_locations l on l.id = p.location_id where l.label = 'Westlands Branch'`);
+  assert.deepEqual(p, { kind: 'COLLECTION_POINT', is_public: true, share_pin: true, note: 'Ground floor, next to the pharmacy' });
+  await until(() => assert.ok(screen.getByText('Roadside Pick-up').closest('li')));   // the list reloads after a save
+  const row2 = screen.getByText('Roadside Pick-up').closest('li');
+  fireEvent.click(within(row2).getByRole('switch', { name: /Show Roadside Pick-up on Umova Market/ }));
+  fireEvent.click(within(row2).getByText('Save Roadside Pick-up'));
+  await screen.findByText(/Add the town to this place in My Business Profile/, {}, T);
+  assert.equal((await q(`select count(*)::int n from market_shop_places where is_public`))[0].n, 1, 'the refused place was not published');
+  cleanup(); as(VIEWER); mount(<MarketShopPage />);
+  await screen.findByText('Other places on Umova Market', {}, T);
+  assert.equal(screen.queryByText('Save Westlands Branch'), null, 'no save buttons without the settings right');
+});

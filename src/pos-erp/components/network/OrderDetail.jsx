@@ -8,6 +8,7 @@ import { Loader2, Phone } from 'lucide-react';
 import Sheet, { fieldClass } from '../workspace/Sheet';
 import { Notice, Pill, LoadingBlock } from '../CardKit';
 import ShipmentPanel from './ShipmentPanel';
+import NetOrderMap from './NetOrderMap';
 import ReceivePanel from './ReceivePanel';
 import DisputePanel from './DisputePanel';
 import { Field, KeyValues, ProgressBar, dangerBtn, ghostBtn, primaryBtn, useIdempotentRef, useLoad } from './networkKit';
@@ -155,6 +156,7 @@ export default function OrderDetail({ orderId, online, onChanged, onClose }) {
 
       {side && <DisputePanel order={o} side={side} canWrite={side === 'BUYER' ? can('purchases.create') : can('sales.create')} online={online} onChanged={() => { order.reload(); onChanged?.(); }} />}
       {side && <ShipmentPanel order={o} side={side} canAct={supplier} online={online} />}
+      {side && !['AWAITING_CONFIRMATION', 'CANCELLED'].includes(o.status) && <NetOrderMap order={o} side={side} canAct={side === 'SUPPLIER' ? supplier : buyer} online={online} />}
 
       {!online && <Notice tone="gold">Connect to the internet to act on this order.</Notice>}
       {panel ? panelBody : (

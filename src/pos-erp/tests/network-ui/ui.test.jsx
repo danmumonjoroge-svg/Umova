@@ -6,6 +6,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import FindStockPage from '/home/claude/proj/pos-erp/pages/FindStockPage.jsx';
+import { networkService } from '/home/claude/proj/pos-erp/services/networkService.js';
 import NetworkOrdersPage from '/home/claude/proj/pos-erp/pages/NetworkOrdersPage.jsx';
 import MyOffersPage from '/home/claude/proj/pos-erp/pages/MyOffersPage.jsx';
 import MySuppliersPage from '/home/claude/proj/pos-erp/pages/MySuppliersPage.jsx';
@@ -20,6 +21,7 @@ const as = (tenant, perms) => { globalThis.__who = { tenant, perms }; };
 const q = async (sql, p) => (await globalThis.__pool.query(sql, p)).rows;
 const mount = (el) => render(<MemoryRouter>{el}</MemoryRouter>);
 const T = { timeout: 4000 };
+const until = async (fn, ms = 12000) => { const t0 = Date.now(); let last; for (;;) { try { await fn(); return; } catch (e) { last = e; if (Date.now() - t0 > ms) throw last; await new Promise((r) => setTimeout(r, 100)); } } };
 const cardOf = (text) => screen.getByText(text).closest('.flex-col');
 const body = () => document.body.textContent;
 
@@ -297,6 +299,24 @@ test('My Business Profile: the owner saves the profile, adds places with a pin, 
   const p = (await q("select display_name, description, trade_roles, public_listing, verification_status from network_business_profiles where tenant_id=$1", [S]))[0];
   assert.deepEqual([p.display_name, p.description, p.trade_roles, p.public_listing, p.verification_status], ['Mwangi Wholesale Ltd', 'Bulk sugar and rice', ['SUPPLIER'], true, 'NOT_VERIFIED']);
 
+  // weekly opening hours: Monday 08:00-17:00, copied to Friday, a note; Saturday and Sunday stay closed
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Monday open' }));
+  fireEvent.change(screen.getByLabelText('Monday closes'), { target: { value: '17:00' } });
+  fireEvent.click(screen.getByRole('button', { name: /Copy Monday to Tuesday/ }));
+  assert.equal(screen.getByLabelText('Friday closes').value, '17:00', 'copied to the other weekdays');
+  fireEvent.change(screen.getByLabelText(/Note about opening times/), { target: { value: 'Closed on public holidays' } });
+  fireEvent.click(screen.getByRole('button', { name: /Save profile/ }));
+  await until(async () => { const h = (await q('select opening_hours from network_business_profiles where tenant_id=$1', [S]))[0].opening_hours; assert.deepEqual(h.week.fri, [['08:00', '17:00']]); });
+  const hrs = (await q('select opening_hours from network_business_profiles where tenant_id=$1', [S]))[0].opening_hours;
+  assert.deepEqual([hrs.week.mon, hrs.week.sat, hrs.week.sun, hrs.note], [[['08:00', '17:00']], [], [], 'Closed on public holidays']);
+  assert.match(hrs.text, /^Mon–Fri 08:00–17:00, Sat–Sun closed\. Closed on public holidays$/);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tuesday open' }));   // a wrong entry is refused in plain words
+  fireEvent.change(screen.getByLabelText('Monday closes'), { target: { value: '08:00' } });
+  fireEvent.click(screen.getByRole('button', { name: /Save profile/ }));
+  await screen.findByText(/Monday: the opening and closing times are the same/, {}, T);
+  fireEvent.change(screen.getByLabelText('Monday closes'), { target: { value: '17:00' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tuesday open' }));
+
   await screen.findByText('No places yet.', {}, T);
   fireEvent.click(screen.getByText(/Add a place/));
   fireEvent.click(screen.getByRole('button', { name: /Use my location/ }));
@@ -317,10 +337,14 @@ test('My Business Profile: the owner saves the profile, adds places with a pin, 
 
   fireEvent.click(screen.getByText(/Add a place/));
   fireEvent.change(screen.getByPlaceholderText('Main shop'), { target: { value: 'Store' } });
-  fireEvent.change(screen.getByPlaceholderText('-1.2921'), { target: { value: '-1.3' } });
-  fireEvent.change(screen.getByPlaceholderText('36.8219'), { target: { value: '36.8' } });
+  await waitFor(() => assert.ok(globalThis.__maps.length > 0 && !globalThis.__maps.at(-1).removed), T);
+  globalThis.__maps.at(-1).fire('click', { lngLat: { lat: -1.30123, lng: 36.80456 } });                 // tap on the map
+  await waitFor(() => assert.equal(screen.getByPlaceholderText('-1.2921').value, '-1.30123'), T);
+  assert.equal(screen.getByPlaceholderText('36.8219').value, '36.80456');
+  await waitFor(() => assert.ok(document.querySelector('.geo-shop')), T);                              // the pin is drawn where I tapped
   fireEvent.click(screen.getByRole('button', { name: /Save place/ }));
   await screen.findByText('Store', {}, T);
+  assert.equal((await q("select latitude::float8 lat, longitude::float8 lng from network_business_locations where tenant_id=$1 and label='Store'", [S]))[0].lat, -1.30123, 'the tapped point was saved');
   rows = await q("select label, is_default from network_business_locations where tenant_id=$1 and is_active order by created_at", [S]);
   assert.deepEqual(rows.map((r) => [r.label, r.is_default]), [['Main shop', true], ['Store', false]], 'the second place is not the main one');
   fireEvent.click(screen.getByText('Make main'));
@@ -488,7 +512,8 @@ test('Receipt: the buyer records part of the goods, double tap saves once, then 
     await screen.findByText(/Only .* is still to be received/, {}, T);
     assert.equal(Number((await q('select sum(qty_received) n from network_order_lines where order_id=$1', [id]))[0].n), 0, 'nothing saved for a too-large number');
     fireEvent.change(input, { target: { value: '1' } });
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: trip } });
+    let tripSelect; await waitFor(() => { tripSelect = [...document.querySelectorAll('select')].find((x) => !x.getAttribute('aria-label')); assert.ok(tripSelect, 'the trip list is shown'); }, T);
+    fireEvent.change(tripSelect, { target: { value: trip } });
     fireEvent.click(screen.getByRole('button', { name: /Save what arrived/ })); fireEvent.click(screen.getByRole('button', { name: /Save what arrived/ }));
     await waitFor(() => assert.ok(!screen.queryByText(/What arrived\?/)), T);
     assert.equal(Number((await q('select sum(qty_received) n from network_order_lines where order_id=$1', [id]))[0].n), 1, 'double tap received once');
@@ -544,4 +569,63 @@ test('Problem thread: both sides talk, only the buyer can close it, and the orde
   assert.equal((await q('select status from network_orders where id=$1', [id]))[0].status, 'DISPATCHED');
   await screen.findByText(/Rest delivered/, {}, T);
   for (const bad of ['SECRET', 'supplier_product_id', 'actor']) assert.ok(!body().includes(bad), bad);
+});
+
+test('Order on a map: each side picks only its own place; the other side sees the pin only while the order is live', async () => {
+  const row = (await q("select id, order_ref from network_orders where status='DISPATCHED' limit 1"))[0];
+  assert.ok(row, 'a sent order exists'); const id = row.id;
+  const ins = async (t, label, lat, lng, active = true) => (await q("insert into network_business_locations (tenant_id, label, latitude, longitude, address_text, town, is_active) values ($1,$2,$3,$4,$5,'Nairobi',$6) returning id", [t, label, lat, lng, `${label} street`, active]))[0].id;
+  const sFrom = await ins(S, 'Main warehouse', -1.30, 36.82), sOther = await ins(S, 'Other depot', -1.0, 36.0);
+  const bTo = await ins(B, 'Shop receiving bay', -1.20, 36.90), bTo2 = await ins(B, 'Second bay', -1.25, 36.85), bOff = await ins(B, 'Old shop', -1.1, 36.7, false);
+  const code = async (p) => { try { await p; return 'ok'; } catch (e) { return e.code || e.message; } };
+  const setStatus = (st) => q('update network_orders set status=$2 where id=$1', [id, st]);
+  try {
+    as(S, SUP);
+    assert.equal(await code(networkService.setOrderPlace(id, 'DISPATCH', sFrom)), 'ok');
+    assert.equal(await code(networkService.setOrderPlace(id, 'RECEIVE', bTo)), '42501', 'the supplier cannot choose where the buyer receives');
+    assert.equal(await code(networkService.setOrderPlace(id, 'DISPATCH', bTo)), '22023', "a supplier cannot use the buyer's place");
+    as(B, BUY);
+    assert.equal(await code(networkService.setOrderPlace(id, 'DISPATCH', sFrom)), '42501', 'the buyer cannot choose where it leaves from');
+    assert.equal(await code(networkService.setOrderPlace(id, 'RECEIVE', bOff)), '22023', 'a switched-off place is refused');
+    assert.equal(await code(networkService.setOrderPlace(id, 'RECEIVE', sFrom)), '22023', "a buyer cannot use the supplier's place");
+    assert.equal(await code(networkService.setOrderPlace(id, 'RECEIVE', bTo)), 'ok');
+    as('00000000-0000-0000-0000-0000000000a9', SUP);
+    assert.equal(await code(networkService.orderMap(id)), '42501', 'a business that is not part of the order cannot read its map');
+    assert.equal(await code(networkService.setOrderPlace(id, 'RECEIVE', bTo)), '42501');
+
+    // live order: the buyer sees the supplier's pin and label/town only (no address, no place id); the supplier sees the buyer's pin
+    as(B, BUY); let m = await networkService.orderMap(id);
+    assert.equal(m.dispatch.lat, -1.3); assert.equal(m.receive.mine, true); assert.equal(m.receive.address, 'Shop receiving bay street'); assert.equal(m.receive.location_id, bTo);
+    assert.equal(m.dispatch.address, undefined); assert.equal(m.dispatch.location_id, undefined); assert.equal(m.dispatch.mine, false);
+    assert.equal(m.straight_km, 14); assert.equal(m.road_km_estimate, 18);   // 14.2 km straight (checked by hand with the haversine formula), x1.3 = 18.4 -> 18
+    assert.ok(!JSON.stringify(m).match(/price|total|qty|cost|Other depot/i), 'no prices, quantities or other places');
+    as(S, SUP); m = await networkService.orderMap(id);
+    assert.equal(m.receive.lat, -1.2); assert.equal(m.receive.address, undefined); assert.equal(m.dispatch.address, 'Main warehouse street'); assert.equal(m.side, 'SUPPLIER');
+
+    // before confirmation and after the order is closed: the other side's pin is hidden, the distance is not worked out
+    await setStatus('AWAITING_CONFIRMATION');
+    as(B, BUY); m = await networkService.orderMap(id);
+    assert.deepEqual([m.dispatch.pin_hidden, m.dispatch.lat, m.straight_km], [true, undefined, null]); assert.equal(m.receive.lat, -1.2, 'my own place always shows');
+    await setStatus('RECEIVED');
+    as(S, SUP); m = await networkService.orderMap(id);
+    assert.deepEqual([m.receive.pin_hidden, m.receive.lat, m.straight_km], [true, undefined, null]); assert.equal(m.dispatch.lat, -1.3);
+    assert.equal(await code(networkService.setOrderPlace(id, 'DISPATCH', sOther)), 'P0413', 'a closed order cannot be changed');
+    assert.equal((await q('select dispatch_location_id from network_order_places where order_id=$1', [id]))[0].dispatch_location_id, sFrom);
+    await setStatus('DISPATCHED');
+
+    // the screen: the buyer opens the order, sees the route, and changes the arrival place
+    as(B, BUY); mount(<NetworkOrdersPage />);
+    fireEvent.click(within((await screen.findByText(row.order_ref, {}, T)).closest('.flex-col')).getByRole('button', { name: 'View Order' }));
+    await screen.findByText('Order on a map', {}, T);
+    await screen.findByText(/About 14(\.0)? km in a straight line, about 18(\.0)? km by road \(estimate\)/, {}, T);
+    assert.ok(body().includes('Main warehouse') && body().includes('Shop receiving bay'));
+    assert.ok(!body().includes('Main warehouse street'), "the supplier's street address is not shown to the buyer");
+    await waitFor(() => assert.ok([...document.querySelectorAll('select[aria-label="Arrival place"] option')].some((o) => /Second bay/.test(o.textContent))), T);
+    fireEvent.change(document.querySelector('select[aria-label="Arrival place"]'), { target: { value: bTo2 } });
+    await waitFor(async () => assert.equal((await q('select receive_location_id from network_order_places where order_id=$1', [id]))[0].receive_location_id, bTo2), T);
+    await waitFor(() => assert.ok([...document.querySelectorAll('[data-netmap] li b')].some((b) => b.textContent === 'Second bay')), T);   // the route list now names the new place
+  } finally {
+    await q('delete from network_order_places where order_id=$1', [id]); await q("update network_orders set status='DISPATCHED' where id=$1", [id]);
+    await q("delete from network_business_locations where label in ('Main warehouse','Other depot','Shop receiving bay','Old shop','Second bay')");
+  }
 });

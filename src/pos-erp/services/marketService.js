@@ -1,3 +1,4 @@
+/* global globalThis */
 // src/pos-erp/services/marketService.js
 //
 // Umova Market (seller side, inside My Business): the ONLY place this app talks to the market_* database functions

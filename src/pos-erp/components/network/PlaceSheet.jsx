@@ -9,6 +9,8 @@ import { Field, Toggle, primaryBtn, ghostBtn } from './networkKit';
 import { networkService } from '../../services/networkService';
 import { singleFlight } from '../../utils/singleFlight';
 import { mapNetworkError, parseCoordinate } from '../../utils/networkHelpers';
+import GeoMap from '../market/GeoMap';
+import { validPoint } from '../../utils/mapKit';
 
 /** place: one entry of network_my_locations (to edit) or null (to add). hasOthers: the business already has a place. */
 export default function PlaceSheet({ place, hasOthers, onClose, onSaved }) {
@@ -61,6 +63,13 @@ export default function PlaceSheet({ place, hasOthers, onClose, onSaved }) {
       <button type="button" className={`${ghostBtn} mb-3`} onClick={useMyLocation} disabled={locating}>
         {locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />} Use my location (stand at the place)
       </button>
+      <p className="text-[12px] text-[#5E6350] mb-1">Tap the map on your door, or use your location. The pin is private: other businesses and shoppers only see it if you choose to share it.</p>
+      <GeoMap label="Pick the place on the map" height={220} zoom={14} follow
+        center={validPoint({ lat: Number(lat), lng: Number(lng) }) ? { lat: Number(lat), lng: Number(lng) } : undefined}
+        markers={validPoint({ lat: Number(lat), lng: Number(lng) }) ? [{ id: 'me', kind: 'shop', lat: Number(lat), lng: Number(lng), label: 'This place' }] : []}
+        onPick={(la, lo) => { setLat(String(la)); setLng(String(lo)); setSource('PIN'); }}
+        fallback={<p className="text-[12px] text-[#8B8766] mb-1">The map could not load. Use your location or type the numbers below.</p>} />
+      <p className="text-[11.5px] text-[#8B8766] mt-2 mb-1">Or type the numbers:</p>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Latitude"><input inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setSource('MANUAL'); }} placeholder="-1.2921" className={fieldClass} /></Field>
         <Field label="Longitude"><input inputMode="decimal" value={lng} onChange={(e) => { setLng(e.target.value); setSource('MANUAL'); }} placeholder="36.8219" className={fieldClass} /></Field>

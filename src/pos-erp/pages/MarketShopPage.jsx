@@ -9,6 +9,7 @@ import { FitPage, LoadingBlock, Notice } from '../components/CardKit';
 import { Field, OfflineBanner, Toggle, primaryBtn, ghostBtn, useLoad, useOnline } from '../components/network/networkKit';
 import { fieldClass } from '../components/workspace/Sheet';
 import { marketService } from '../services/marketService';
+import MarketPlacesCard from '../components/market/MarketPlacesCard';
 import { usePermissions } from '../navigation/PermissionsContext';
 import { mapMarketError, profileError } from '../utils/marketHelpers';
 
@@ -87,6 +88,7 @@ export default function MarketShopPage() {
             <Toggle on={f.isPublic} onChange={set('isPublic')} title="Show my shop on Umova Market" hint="Off: nothing of yours is visible to shoppers" />
           </fieldset>
           {canEdit && <button type="button" className={primaryBtn + ' mt-4'} disabled={busy || !online} onClick={save}>{busy ? 'Saving…' : 'Save shop settings'}</button>}
+          {prof.data?.exists && <MarketPlacesCard canEdit={canEdit} />}
         </div>)}
     </FitPage>
   );

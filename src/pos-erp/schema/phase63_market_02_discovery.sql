@@ -5,6 +5,39 @@
 --   (a pin is returned, rounded to about 110 m, only for a seller who chose to share it), phone numbers (unless the seller chose to show one).
 -- Errors: 22023 bad input; P0404 not found or no longer for sale.
 
+-- OPENING HOURS. A shop may save a weekly timetable in its profile: opening_hours = {"text": "...", "week": {"mon": [["08:00","18:00"]], ..., "sun": []}}.
+-- Times are Kenya time (Africa/Nairobi, no daylight saving). A day with no ranges is closed; a range whose end is not after its start runs past midnight
+-- ("22:00"-"02:00"), and "00:00"-"24:00" is all day. No "week" (only the free text) or unreadable hours = unknown (NULL): such a shop is never shown as open.
+CREATE OR REPLACE FUNCTION _mkt_hm(x text) RETURNS integer LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN x = '24:00' THEN 1440 WHEN x ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$' THEN split_part(x, ':', 1)::int * 60 + split_part(x, ':', 2)::int END
+$$;
+CREATE OR REPLACE FUNCTION _mkt_open_now(h jsonb, p_at timestamptz DEFAULT now()) RETURNS boolean LANGUAGE plpgsql STABLE AS $$
+DECLARE t timestamp := p_at AT TIME ZONE 'Africa/Nairobi'; keys text[] := ARRAY['sun','mon','tue','wed','thu','fri','sat'];
+        dow integer := extract(dow FROM t)::int; m integer := extract(hour FROM t)::int * 60 + extract(minute FROM t)::int; w jsonb; r jsonb; o integer; c integer; d text;
+BEGIN
+  IF h IS NULL OR jsonb_typeof(h) IS DISTINCT FROM 'object' OR jsonb_typeof(h -> 'week') IS DISTINCT FROM 'object' THEN RETURN NULL; END IF;
+  w := h -> 'week';
+  d := keys[dow + 1];
+  IF jsonb_typeof(w -> d) = 'array' THEN
+    FOR r IN SELECT * FROM jsonb_array_elements(w -> d) LOOP
+      o := _mkt_hm(r ->> 0); c := _mkt_hm(r ->> 1);
+      CONTINUE WHEN o IS NULL OR c IS NULL;
+      IF c > o THEN IF m >= o AND m < c THEN RETURN true; END IF;
+      ELSIF m >= o THEN RETURN true; END IF;
+    END LOOP;
+  END IF;
+  d := keys[((dow + 6) % 7) + 1];                    -- yesterday's late night that runs past midnight
+  IF jsonb_typeof(w -> d) = 'array' THEN
+    FOR r IN SELECT * FROM jsonb_array_elements(w -> d) LOOP
+      o := _mkt_hm(r ->> 0); c := _mkt_hm(r ->> 1);
+      CONTINUE WHEN o IS NULL OR c IS NULL;
+      IF c < o AND m < c THEN RETURN true; END IF;
+    END LOOP;
+  END IF;
+  RETURN false;
+EXCEPTION WHEN others THEN RETURN NULL;
+END $$;
+
 CREATE OR REPLACE FUNCTION _mkt_card(l market_listings, s market_seller_profiles, p_lat numeric, p_lng numeric) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT jsonb_build_object(
@@ -15,15 +48,32 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     'bulk', (SELECT jsonb_build_object('min_qty', t.min_qty, 'unit_price', t.unit_price, 'kind', t.kind) FROM market_listing_tiers t WHERE t.listing_id = l.id ORDER BY t.unit_price, t.min_qty LIMIT 1),
     'price_updated_at', l.price_updated_at,
     'seller', jsonb_build_object('id', s.public_id, 'name', s.display_name, 'business_type', s.business_type, 'town', s.town, 'estate', s.estate,
-        'rating', _mkt_rating(s.public_id), 'collection', s.collection_enabled, 'delivery', s.delivery_enabled),
+        'rating', _mkt_rating(s.public_id), 'collection', s.collection_enabled, 'delivery', s.delivery_enabled, 'open_now', _mkt_open_now(s.opening_hours)),
     'distance_km', _mkt_km(p_lat, p_lng, s.latitude, s.longitude), 'distance_kind', CASE WHEN s.latitude IS NULL OR p_lat IS NULL THEN NULL ELSE 'STRAIGHT_LINE' END)
 $$;
 
 -- search with every filter at once
+-- Shops that could be within p_km of a point: a cheap first cut so a search does not measure every shop. It is a SUPERSET on purpose (0.6 km margin
+-- for the 0.5 km rounding of shop distances); the exact distance test still runs afterwards. This version uses a box on the latitude/longitude index.
+-- 0012 replaces _mkt_near_tenants with a PostGIS version when the extension is available; the box version stays as the fallback.
+CREATE INDEX IF NOT EXISTS market_seller_geo_idx ON market_seller_profiles (latitude, longitude) WHERE is_public AND latitude IS NOT NULL;
+CREATE OR REPLACE FUNCTION _mkt_near_bbox(p_lat numeric, p_lng numeric, p_km numeric) RETURNS SETOF uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v_km numeric := p_km + 0.6; v_dlat numeric := v_km / 110.5; v_dlng numeric := v_km / (111.3 * greatest(cos(radians(least(abs(p_lat) + v_dlat, 89.9)::float8))::numeric, 0.01));
+BEGIN
+  RETURN QUERY SELECT s.tenant_id FROM market_seller_profiles s
+   WHERE s.is_public AND s.latitude IS NOT NULL AND s.latitude BETWEEN p_lat - v_dlat AND p_lat + v_dlat
+     AND (abs(p_lng) + v_dlng > 180 OR s.longitude BETWEEN p_lng - v_dlng AND p_lng + v_dlng);
+END $$;
+CREATE OR REPLACE FUNCTION _mkt_near_tenants(p_lat numeric, p_lng numeric, p_km numeric) RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT _mkt_near_bbox(p_lat, p_lng, p_km)
+$$;
+
+-- the signature gained p_open_now: remove the old one so a call by name is not ambiguous
+DROP FUNCTION IF EXISTS market_search(text,text,text,numeric,numeric,numeric,text,text,numeric,numeric,numeric,text,text,integer,integer);
 CREATE OR REPLACE FUNCTION market_search(
   p_q text DEFAULT NULL, p_category text DEFAULT NULL, p_business_type text DEFAULT NULL, p_min_price numeric DEFAULT NULL, p_max_price numeric DEFAULT NULL,
   p_min_rating numeric DEFAULT NULL, p_shop text DEFAULT NULL, p_purchase_type text DEFAULT 'ANY', p_lat numeric DEFAULT NULL, p_lng numeric DEFAULT NULL,
-  p_radius_km numeric DEFAULT NULL, p_place text DEFAULT NULL, p_sort text DEFAULT 'RELEVANCE', p_limit integer DEFAULT 24, p_offset integer DEFAULT 0
+  p_radius_km numeric DEFAULT NULL, p_place text DEFAULT NULL, p_sort text DEFAULT 'RELEVANCE', p_limit integer DEFAULT 24, p_offset integer DEFAULT 0, p_open_now boolean DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_words text[]; v_lim integer := least(greatest(coalesce(p_limit, 24), 1), 60); v_off integer := greatest(coalesce(p_offset, 0), 0); v_out jsonb; v_total integer;
 BEGIN
@@ -42,6 +92,8 @@ BEGIN
       FROM market_listings l JOIN market_seller_profiles s ON s.tenant_id = l.tenant_id AND s.is_public AND s.status = 'ACTIVE'
      WHERE l.is_published
        AND (p_category IS NULL OR l.category = p_category)
+       AND (p_radius_km IS NULL OR s.tenant_id IN (SELECT _mkt_near_tenants(p_lat, p_lng, p_radius_km)))
+       AND (p_open_now IS NOT TRUE OR _mkt_open_now(s.opening_hours) IS TRUE)
        AND (p_business_type IS NULL OR lower(s.business_type) = lower(p_business_type))
        AND (nullif(btrim(coalesce(p_shop, '')), '') IS NULL OR position(lower(btrim(p_shop)) in lower(s.display_name)) > 0)
        AND (nullif(btrim(coalesce(p_place, '')), '') IS NULL OR position(lower(btrim(p_place)) in lower(coalesce(s.town, '') || ' ' || coalesce(s.estate, '') || ' ' || coalesce(s.county, ''))) > 0)
@@ -108,7 +160,7 @@ BEGIN
   SELECT * INTO s FROM market_seller_profiles WHERE public_id = p_seller_id AND is_public AND status = 'ACTIVE';
   IF NOT FOUND THEN RAISE EXCEPTION 'This shop is not available.' USING ERRCODE = 'P0404'; END IF;
   RETURN jsonb_build_object('id', s.public_id, 'name', s.display_name, 'description', s.description, 'logo_url', s.logo_url, 'business_type', s.business_type,
-    'county', s.county, 'town', s.town, 'estate', s.estate, 'opening_hours', s.opening_hours, 'phone', CASE WHEN s.show_phone THEN s.phone END,
+    'county', s.county, 'town', s.town, 'estate', s.estate, 'opening_hours', s.opening_hours, 'open_now', _mkt_open_now(s.opening_hours), 'phone', CASE WHEN s.show_phone THEN s.phone END,
     'collection', s.collection_enabled, 'delivery', s.delivery_enabled, 'delivery_fee', CASE WHEN s.delivery_enabled THEN s.delivery_fee END, 'delivery_note', CASE WHEN s.delivery_enabled THEN s.delivery_note END,
     'rating', _mkt_rating(s.public_id), 'distance_km', _mkt_km(p_lat, p_lng, s.latitude, s.longitude),
     'pin', CASE WHEN s.share_pin AND s.latitude IS NOT NULL THEN jsonb_build_object('lat', round(s.latitude, 3), 'lng', round(s.longitude, 3)) END,
@@ -155,11 +207,13 @@ BEGIN
   IF p_lat IS NULL OR p_lng IS NULL THEN RAISE EXCEPTION 'Choose a location first.' USING ERRCODE = '22023'; END IF;
   IF p_radius_km IS NULL OR p_radius_km <= 0 OR p_radius_km > 500 THEN RAISE EXCEPTION 'The distance must be between 0 and 500 km.' USING ERRCODE = '22023'; END IF;
   RETURN coalesce((SELECT jsonb_agg(row ORDER BY (row ->> 'distance_km')::numeric) FROM (
-    SELECT jsonb_build_object('id', s.public_id, 'name', s.display_name, 'business_type', s.business_type, 'town', s.town, 'estate', s.estate, 'rating', _mkt_rating(s.public_id),
+    SELECT jsonb_build_object('id', s.public_id, 'name', s.display_name, 'business_type', s.business_type, 'town', s.town, 'estate', s.estate, 'rating', _mkt_rating(s.public_id), 'open_now', _mkt_open_now(s.opening_hours),
            'distance_km', _mkt_km(p_lat, p_lng, s.latitude, s.longitude), 'pin', CASE WHEN s.share_pin THEN jsonb_build_object('lat', round(s.latitude, 3), 'lng', round(s.longitude, 3)) END) AS row
       FROM market_seller_profiles s
-     WHERE s.is_public AND s.status = 'ACTIVE' AND s.latitude IS NOT NULL AND _mkt_km(p_lat, p_lng, s.latitude, s.longitude) <= p_radius_km
+     WHERE s.is_public AND s.status = 'ACTIVE' AND s.latitude IS NOT NULL AND s.tenant_id IN (SELECT _mkt_near_tenants(p_lat, p_lng, p_radius_km))
+       AND _mkt_km(p_lat, p_lng, s.latitude, s.longitude) <= p_radius_km
        AND EXISTS (SELECT 1 FROM market_listings l WHERE l.tenant_id = s.tenant_id AND l.is_published AND _mkt_visible(l.id))
+     ORDER BY _mkt_km(p_lat, p_lng, s.latitude, s.longitude), s.display_name
      LIMIT least(greatest(coalesce(p_limit, 20), 1), 50)) q), '[]'::jsonb);
 END $$;
 
@@ -217,8 +271,12 @@ END $$;
 
 DO $$ DECLARE f text; BEGIN
   REVOKE ALL ON FUNCTION _mkt_card(market_listings, market_seller_profiles, numeric, numeric) FROM PUBLIC, anon, authenticated;
+  REVOKE ALL ON FUNCTION _mkt_open_now(jsonb,timestamptz) FROM PUBLIC, anon, authenticated;
+  REVOKE ALL ON FUNCTION _mkt_hm(text) FROM PUBLIC, anon, authenticated;
+  REVOKE ALL ON FUNCTION _mkt_near_bbox(numeric,numeric,numeric) FROM PUBLIC, anon, authenticated;
+  REVOKE ALL ON FUNCTION _mkt_near_tenants(numeric,numeric,numeric) FROM PUBLIC, anon, authenticated;
   FOREACH f IN ARRAY ARRAY[
-    'market_search(text,text,text,numeric,numeric,numeric,text,text,numeric,numeric,numeric,text,text,integer,integer)', 'market_categories()', 'market_business_types()', 'market_find_places(text)',
+    'market_search(text,text,text,numeric,numeric,numeric,text,text,numeric,numeric,numeric,text,text,integer,integer,boolean)', 'market_categories()', 'market_business_types()', 'market_find_places(text)',
     'market_listing_detail(uuid,numeric,numeric)', 'market_seller(uuid,numeric,numeric)', 'market_seller_listings(uuid,text,text,text,integer,integer,numeric,numeric)', 'market_seller_reviews(uuid,integer,integer)',
     'market_nearby_sellers(numeric,numeric,numeric,integer)', 'market_offers_for_keys(jsonb,numeric,numeric)', 'market_validate_basket(jsonb)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
