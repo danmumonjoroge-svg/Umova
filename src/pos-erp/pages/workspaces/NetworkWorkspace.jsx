@@ -5,6 +5,7 @@ import React from 'react';
 import { Search, ClipboardList, Users, Store, BadgeCheck } from 'lucide-react';
 import { usePermissions } from '../../navigation/PermissionsContext';
 import { networkService } from '../../services/networkService';
+import { locationStatusInfo } from '../../utils/locationSetup';
 import { WorkspacePage, CardGrid, ActionCard, Stat, useStat } from '../../components/workspace/WorkspaceKit';
 
 export default function NetworkWorkspace() {
@@ -18,6 +19,7 @@ export default function NetworkWorkspace() {
   const toAnswer = useStat(async () => (canSell ? (await networkService.myOrders('SALES')).filter((o) => o.status === 'AWAITING_CONFIRMATION').length : null), [canSell]);
   const placed = useStat(async () => (canBuy ? (await networkService.myOrders('PURCHASES')).filter((o) => !['RECEIVED', 'CANCELLED'].includes(o.status)).length : null), [canBuy]);
   const asks = useStat(async () => (await networkService.connections()).filter((c) => c.status === 'PENDING' && c.direction === 'RECEIVED').length, []);
+  const loc = useStat(async () => (canProfile ? locationStatusInfo(await networkService.locationStatus()) : null), [canProfile]);
   const live = useStat(async () => (canPublish ? (await networkService.myOffers()).filter((o) => o.status === 'ACTIVE').length : null), [canPublish]);
 
   return (
@@ -40,7 +42,8 @@ export default function NetworkWorkspace() {
         )}
         {canProfile && (
           <ActionCard to="/pos/network/profile" icon={BadgeCheck} title="My Business Profile"
-            description="How other businesses see you, your places, and getting verified." action="Open" />
+            stat={<Stat state={loc} format={(i) => i.label} />} statLabel="business location"
+            description="How other businesses see you, your places, and getting verified." action={loc.value?.action || 'Open'} />
         )}
       </CardGrid>
     </WorkspacePage>

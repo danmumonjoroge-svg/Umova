@@ -1,6 +1,6 @@
 // Stand-in for maplibre-gl in the jsdom tests: records the maps and markers so tests can tap the map and read the pins.
 const maps = (globalThis.__maps = []);
-class Marker { constructor(o) { this.el = o.element; this.ll = null; } setLngLat(ll) { this.ll = ll; return this; } addTo(m) { m.markers.add(this); m.host.appendChild(this.el); return this; } remove() { this.el.remove(); } getElement() { return this.el; } }
+class Marker { constructor(o) { this.el = o.element; this.opts = o; this.ll = null; this.h = {}; } setLngLat(ll) { this.ll = ll; return this; } getLngLat() { return { lng: this.ll[0], lat: this.ll[1] }; } setDraggable(v) { this.opts.draggable = v; return this; } on(ev, fn) { (this.h[ev] ||= []).push(fn); return this; } fire(ev) { (this.h[ev] || []).forEach((f) => f()); } addTo(m) { m.markers.add(this); m.host.appendChild(this.el); return this; } remove() { this.el.remove(); } getElement() { return this.el; } }
 class MapStub {
   constructor(o) { this.opts = o; this.h = {}; this.markers = new Set(); this.host = o.container; maps.push(this); }
   on(ev, fn) { (this.h[ev] ||= []).push(fn); return this; }

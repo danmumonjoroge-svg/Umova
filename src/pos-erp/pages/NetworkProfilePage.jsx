@@ -11,6 +11,7 @@ import VerifySheet from '../components/network/VerifySheet';
 import { usePermissions } from '../navigation/PermissionsContext';
 import { networkService } from '../services/networkService';
 import { singleFlight } from '../utils/singleFlight';
+import { statusFromPlaces, locationStatusInfo } from '../utils/locationSetup';
 import { DAYS, rowsFromHours, hasWeek, validateRows, hoursValue } from '../utils/openingHours';
 import { TRADE_ROLES, mapNetworkError, parseFreeDelivery, typesFromText, verificationText } from '../utils/networkHelpers';
 
@@ -143,6 +144,21 @@ export default function NetworkProfilePage() {
           <>
             {!canEdit && <Notice tone="warn">You can look at this page. Only the owner or a manager can change it.</Notice>}
             <ProfileForm key={profile.data.tenant} profile={profile.data} canEdit={canEdit} onSaved={profile.reload} />
+
+            {(() => {
+              const st = statusFromPlaces(list), info = locationStatusInfo(st);
+              const main = list.find((x) => x.id === st.place_id);
+              return (
+                <div className={formCard} data-location-status={st.status}>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <h2 className="text-[13px] font-bold text-[#23382B] flex items-center gap-1.5"><MapPin size={15} className="text-[#2E7D52]" /> Business location</h2>
+                    <Pill tone={info.tone}>{info.label}</Pill>
+                  </div>
+                  <p className="text-[12px] text-[#6F7461]">{info.detail}</p>
+                  {canEdit && <button type="button" className={`${st.status === 'SAVED' ? ghostBtn : primaryBtn} mt-3 min-h-[48px]`} onClick={() => setSheet({ place: main || null })}>{info.action}</button>}
+                </div>
+              );
+            })()}
 
             <div className={formCard}>
               <div className="flex items-center justify-between gap-2 mb-2">

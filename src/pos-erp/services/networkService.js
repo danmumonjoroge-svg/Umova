@@ -82,7 +82,10 @@ export const networkService = {
     p_id: l.id || null, p_label: l.label, p_latitude: l.latitude, p_longitude: l.longitude, p_address_text: l.addressText || null,
     p_county: l.county || null, p_town: l.town || null, p_is_default: l.isDefault ?? null, p_is_dispatch_point: l.isDispatchPoint ?? null,
     p_geocode_source: l.geocodeSource || 'PIN',
+    // 0016: estate/market/street, landmark, how sure the GPS was (metres, internal) and whether the owner confirmed the pin on the map
+    p_area_text: l.areaText || null, p_landmark: l.landmark || null, p_gps_accuracy_m: l.gpsAccuracyM ?? null, p_pin_confirmed: l.pinConfirmed ?? null,
   }),
+  locationStatus: () => rpc('network_location_status'),
   removeLocation: (id) => rpc('network_remove_location', { p_id: id }),
   myVerification: () => rpc('network_my_verification'),
   submitVerification: (documents, note = null) => rpc('network_submit_verification', { p_documents: documents, p_note: note || null }),

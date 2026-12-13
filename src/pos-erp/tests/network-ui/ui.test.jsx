@@ -317,32 +317,34 @@ test('My Business Profile: the owner saves the profile, adds places with a pin, 
   fireEvent.change(screen.getByLabelText('Monday closes'), { target: { value: '17:00' } });
   fireEvent.click(screen.getByRole('checkbox', { name: 'Tuesday open' }));
 
+  // no business location yet: the status says so and offers the obvious action
   await screen.findByText('No places yet.', {}, T);
-  fireEvent.click(screen.getByText(/Add a place/));
-  fireEvent.click(screen.getByRole('button', { name: /Use my location/ }));
-  await screen.findByText(/cannot share its location/, {}, T);                  // jsdom has no GPS: the screen says so and offers the numbers
+  assert.equal(document.querySelector('[data-location-status]').getAttribute('data-location-status'), 'NOT_SET'); screen.getByText('Location not set');
+  fireEvent.click(screen.getByRole('button', { name: 'Set business location' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Use my phone location/ }, T));
+  await screen.findByText(/cannot share its location here\. Tap the map/, {}, T);   // jsdom has no GPS: plain words, and the map is still there
+  assert.ok(!screen.queryByPlaceholderText('-1.2921') && !screen.queryByText(/Latitude|Longitude/), 'nobody is asked to type coordinates');
   fireEvent.change(screen.getByPlaceholderText('Main shop'), { target: { value: 'Main shop' } });
   fireEvent.change(screen.getByPlaceholderText('Kikuyu'), { target: { value: 'Kikuyu' } });
   fireEvent.change(screen.getByPlaceholderText('Kiambu'), { target: { value: 'Kiambu' } });
-  fireEvent.change(screen.getByPlaceholderText('-1.2921'), { target: { value: '91' } });
-  fireEvent.change(screen.getByPlaceholderText('36.8219'), { target: { value: '36.7' } });
-  fireEvent.click(screen.getByRole('button', { name: /Save place/ }));
-  await screen.findByText(/between -90 and 90/, {}, T);
+  fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
+  await screen.findByText(/Put the pin on the map first/, {}, T);                    // no pin: refused, and NO default Nairobi pin is saved
   assert.equal((await q("select count(*)::int c from network_business_locations where tenant_id=$1", [S]))[0].c, 0, 'nothing was saved');
-  fireEvent.change(screen.getByPlaceholderText('-1.2921'), { target: { value: '-1.2456' } });
-  fireEvent.click(screen.getByRole('button', { name: /Save place/ }));
+  await waitFor(() => assert.ok(globalThis.__maps.length > 0 && !globalThis.__maps.at(-1).removed), T);
+  globalThis.__maps.at(-1).fire('click', { lngLat: { lat: -1.2456, lng: 36.6543 } });                // tap the shop door on the map
+  await waitFor(() => assert.ok(document.querySelector('.geo-mine')), T);
+  fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
   await waitFor(() => assert.ok(screen.queryByText('Kikuyu, Kiambu')), T);
-  let rows = await q("select label, is_default, is_dispatch_point, latitude::float8 lat from network_business_locations where tenant_id=$1 and is_active", [S]);
-  assert.deepEqual(rows.map((r) => [r.label, r.is_default, r.is_dispatch_point, r.lat]), [['Main shop', true, true, -1.2456]]);
+  let rows = await q("select label, is_default, is_dispatch_point, latitude::float8 lat, pin_confirmed_at is not null as conf from network_business_locations where tenant_id=$1 and is_active", [S]);
+  assert.deepEqual(rows.map((r) => [r.label, r.is_default, r.is_dispatch_point, r.lat, r.conf]), [['Main shop', true, true, -1.2456, true]]);
+  screen.getByText('Location saved');
 
   fireEvent.click(screen.getByText(/Add a place/));
   fireEvent.change(screen.getByPlaceholderText('Main shop'), { target: { value: 'Store' } });
   await waitFor(() => assert.ok(globalThis.__maps.length > 0 && !globalThis.__maps.at(-1).removed), T);
   globalThis.__maps.at(-1).fire('click', { lngLat: { lat: -1.30123, lng: 36.80456 } });                 // tap on the map
-  await waitFor(() => assert.equal(screen.getByPlaceholderText('-1.2921').value, '-1.30123'), T);
-  assert.equal(screen.getByPlaceholderText('36.8219').value, '36.80456');
-  await waitFor(() => assert.ok(document.querySelector('.geo-shop')), T);                              // the pin is drawn where I tapped
-  fireEvent.click(screen.getByRole('button', { name: /Save place/ }));
+  await waitFor(() => assert.ok(document.querySelector('.geo-mine')), T);                              // the pin is drawn where I tapped
+  fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
   await screen.findByText('Store', {}, T);
   assert.equal((await q("select latitude::float8 lat, longitude::float8 lng from network_business_locations where tenant_id=$1 and label='Store'", [S]))[0].lat, -1.30123, 'the tapped point was saved');
   rows = await q("select label, is_default from network_business_locations where tenant_id=$1 and is_active order by created_at", [S]);
@@ -628,4 +630,117 @@ test('Order on a map: each side picks only its own place; the other side sees th
     await q('delete from network_order_places where order_id=$1', [id]); await q("update network_orders set status='DISPATCHED' where id=$1", [id]);
     await q("delete from network_business_locations where label in ('Main warehouse','Other depot','Shop receiving bay','Old shop','Second bay')");
   }
+});
+
+// ── Business location setup (phone-first): GPS, denied, unavailable, inaccurate, tap, drag, edit, main/branch rules ─────────────────────────────
+const setGeo = (impl) => Object.defineProperty(navigator, 'geolocation', { value: impl ? { getCurrentPosition: impl } : undefined, configurable: true });
+const fix = (lat, lng, accuracy) => (ok) => ok({ coords: { latitude: lat, longitude: lng, accuracy } });
+const fail = (code) => (ok, bad) => bad({ code });
+const noCoordinatesOnScreen = () => assert.ok(!/-?\d{1,3}\.\d{4,}/.test(document.body.textContent) && !/latitude|longitude/i.test(document.body.textContent), 'no coordinates are shown anywhere');
+const mapPin = () => [...globalThis.__maps.at(-1).markers].find((m) => m.el.classList.contains('geo-mine'));
+const locRow = async (label) => (await q("select label, latitude::float8 lat, longitude::float8 lng, area_text, landmark, address_text, gps_accuracy_m, pin_confirmed_at is not null as conf, is_default, is_dispatch_point from network_business_locations where tenant_id=$1 and label=$2 and is_active", [S, label]))[0];
+const openSetup = async () => { fireEvent.click(await screen.findByRole('button', { name: /Set business location|Update location|Check my location/ }, T)); await screen.findByRole('button', { name: /Save business location/ }, T); };
+const nameIt = (label) => { fireEvent.change(screen.getByPlaceholderText('Main shop'), { target: { value: label } }); fireEvent.change(screen.getByPlaceholderText('Kikuyu'), { target: { value: 'Kikuyu' } }); };
+const status = () => document.querySelector('[data-location-status]')?.getAttribute('data-location-status');
+
+test('Business location: first set-up with the phone GPS, then a poor fix, a refused permission and a phone with no GPS, each in plain words', async () => {
+  await q('delete from network_business_locations where tenant_id=$1', [S]);
+  try {
+    as(S, SUP); mount(<NetworkProfilePage />);
+    await screen.findByText('Location not set', {}, T);
+    // 1. first-time set-up with GPS (accurate to 15 m)
+    setGeo(fix(-1.2921, 36.8219, 15));
+    await openSetup();
+    fireEvent.click(screen.getByRole('button', { name: /Use my phone location/ }));
+    await screen.findByText(/accurate to about 15 m/, {}, T);
+    await waitFor(() => assert.ok(mapPin()), T);                                   // the visible business pin
+    assert.deepEqual([mapPin().ll[1], mapPin().ll[0]], [-1.2921, 36.8219]); assert.equal(mapPin().opts.draggable, true, 'the pin can be dragged');
+    assert.ok(globalThis.__maps.at(-1).lastEase, 'the map was centred on the pin'); noCoordinatesOnScreen();
+    assert.equal(screen.getByRole('button', { name: /Use my current location/ }).disabled, false);
+    nameIt('Main shop'); fireEvent.change(screen.getByPlaceholderText('Kikuyu Market'), { target: { value: 'Kikuyu Market' } });
+    fireEvent.change(screen.getByPlaceholderText('Next to the Equity Bank'), { target: { value: 'Opposite the chief’s camp' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
+    await waitFor(() => assert.equal(status(), 'SAVED'), T); screen.getByText('Location saved'); noCoordinatesOnScreen();
+    let r = await locRow('Main shop');
+    assert.deepEqual([r.lat, r.lng, r.area_text, r.landmark, r.gps_accuracy_m, r.conf, r.is_default, r.is_dispatch_point], [-1.2921, 36.8219, 'Kikuyu Market', 'Opposite the chief’s camp', 15, true, true, true]);
+
+    // 4. a poor GPS fix (400 m): the screen asks for the pin to be moved; saved untouched it stays "needs confirmation"; moved by hand it is confirmed
+    await q('delete from network_business_locations where tenant_id=$1', [S]);
+    cleanup(); mount(<NetworkProfilePage />); await screen.findByText('Location not set', {}, T);
+    setGeo(fix(-1.30, 36.70, 400)); await openSetup();
+    fireEvent.click(screen.getByRole('button', { name: /Use my phone location/ }));
+    await screen.findByText(/not very sure of the spot \(about 400 m\)/, {}, T);
+    nameIt('Main shop'); fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
+    await waitFor(() => assert.equal(status(), 'NEEDS_CONFIRMATION'), T); screen.getByText('Location needs confirmation');
+    r = await locRow('Main shop'); assert.deepEqual([r.lat, r.conf, r.gps_accuracy_m], [-1.3, false, 400]);
+    // reopen: the pin is still the phone's; drag it onto the door (6) and save
+    fireEvent.click(screen.getByRole('button', { name: 'Check my location' })); await screen.findByRole('button', { name: /Save business location/ }, T);
+    screen.getByText(/Please check it is on your shop/);
+    await waitFor(() => assert.ok(mapPin()), T);
+    const pin = mapPin(); pin.ll = [36.7123, -1.3121]; pin.fire('dragend');
+    await screen.findByText(/Pin placed on the map\. Drag it/, {}, T);
+    fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
+    await waitFor(() => assert.equal(status(), 'SAVED'), T);
+    r = await locRow('Main shop'); assert.deepEqual([r.lat, r.lng, r.conf, r.gps_accuracy_m], [-1.3121, 36.7123, true, null]);
+
+    // 2/3. permission denied, position unavailable, timeout, no GPS at all: plain words, the map stays, tapping the map still works, nothing is typed
+    for (const [impl, words] of [[fail(1), /switched off for this site/], [fail(2), /could not work out where it is/], [fail(3), /took too long/], [null, /cannot share its location here/]]) {
+      setGeo(impl);
+      fireEvent.click(screen.getByRole('button', { name: 'Update location' })); await screen.findByRole('button', { name: /Save business location/ }, T);
+      fireEvent.click(screen.getByRole('button', { name: /Use my current location|Use my phone location/ }));
+      const msg = await screen.findByText(words, {}, T); assert.match(msg.textContent, /Tap the map on your shop door/i);
+      assert.equal(screen.getByRole('button', { name: /Use my current location/ }).disabled, false, 'not stuck on "finding"');
+      assert.ok(globalThis.__maps.at(-1) && !globalThis.__maps.at(-1).removed, 'the map is still there'); noCoordinatesOnScreen();
+      globalThis.__maps.at(-1).fire('click', { lngLat: { lat: -1.4, lng: 36.9 } });                    // 5. tapping the map still places the pin
+      await screen.findByText(/Pin placed on the map\. Drag it/, {}, T);
+      fireEvent.click(screen.getByLabelText?.('Close') || document.querySelector('[aria-label="Close"]') || screen.getByRole('button', { name: /Close/ }));
+      await waitFor(() => assert.ok(!screen.queryByRole('button', { name: /Save business location/ })), T);
+    }
+    r = await locRow('Main shop'); assert.deepEqual([r.lat, r.lng], [-1.3121, 36.7123], 'closing without saving changed nothing');
+  } finally { setGeo(null); }
+});
+
+test('Business location: tap, drag, edit an existing place, keep the main-place and dispatch rules, and the status follows the MAIN place', async () => {
+  await q('delete from network_business_locations where tenant_id=$1', [S]);
+  // an older place saved before the new screen: it has a pin but nobody confirmed it
+  await q("insert into network_business_locations (tenant_id, label, latitude, longitude, address_text, county, town, is_default, is_dispatch_point, geocode_source) values ($1,'Old shop',-1.2456,36.6543,'Opposite the market','Kiambu','Kikuyu',true,true,'MANUAL')", [S]);
+  as(S, SUP); mount(<NetworkProfilePage />);
+  await waitFor(() => assert.equal(status(), 'NEEDS_CONFIRMATION'), T);
+  fireEvent.click(screen.getByRole('button', { name: 'Check my location' })); await screen.findByRole('button', { name: /Save business location/ }, T);
+  screen.getByText(/Please check it is on your shop/);
+  assert.equal(screen.getByPlaceholderText('Main shop').value, 'Old shop'); assert.equal(screen.getByDisplayValue('Opposite the market').tagName, 'INPUT');
+  // 7. edit an existing place without moving the pin: confirm it, add a landmark
+  fireEvent.click(screen.getByRole('button', { name: /This pin is on my shop/ }));
+  fireEvent.change(screen.getByPlaceholderText('Next to the Equity Bank'), { target: { value: 'Next to the chemist' } });
+  fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
+  await waitFor(() => assert.equal(status(), 'SAVED'), T);
+  let r = await locRow('Old shop');
+  assert.deepEqual([r.lat, r.lng, r.landmark, r.address_text, r.conf, r.is_default, r.is_dispatch_point], [-1.2456, 36.6543, 'Next to the chemist', 'Opposite the market', true, true, true], 'same pin, confirmed, details kept');
+  // 8. a branch: not the main place, not a dispatch point unless asked; it never changes the main place
+  fireEvent.click(screen.getByText(/Add a place/));
+  fireEvent.change(screen.getByPlaceholderText('Main shop'), { target: { value: 'Branch' } });
+  await waitFor(() => assert.ok(globalThis.__maps.length > 0 && !globalThis.__maps.at(-1).removed), T);
+  globalThis.__maps.at(-1).fire('click', { lngLat: { lat: -1.20, lng: 36.90 } });                       // 5. map tapped
+  await waitFor(() => assert.deepEqual(mapPin()?.ll, [36.90, -1.20]), T);                              // the pin is drawn where tapped
+  const pin = mapPin(); pin.ll = [36.9123, -1.2123]; pin.fire('dragend');                              // 6. then dragged
+  await new Promise((r) => setTimeout(r, 50));
+  fireEvent.click(screen.getByRole('button', { name: /Save business location/ }));
+  await screen.findByText('Branch', {}, T);
+  r = await locRow('Branch'); assert.deepEqual([r.lat, r.lng, r.is_default, r.is_dispatch_point, r.conf], [-1.2123, 36.9123, false, false, true]);
+  assert.equal(status(), 'SAVED');
+  // the main place cannot be switched off from its own sheet; moving the main role to the branch works and the status follows the new main place
+  await q("update network_business_locations set pin_confirmed_at=null where tenant_id=$1 and label='Branch'", [S]);
+  fireEvent.click(screen.getByText('Make main'));
+  await waitFor(async () => assert.equal((await q("select label from network_business_locations where tenant_id=$1 and is_default and is_active", [S]))[0].label, 'Branch'), T);
+  assert.equal((await q("select count(*)::int c from network_business_locations where tenant_id=$1 and is_default and is_active", [S]))[0].c, 1, 'exactly one main place');
+  await waitFor(() => assert.equal(status(), 'NEEDS_CONFIRMATION'), T);
+  // the database agrees with the screen
+  assert.equal((await networkService.locationStatus()).status, 'NEEDS_CONFIRMATION');
+  // a pin of 0,0 or a missing pin is refused by the database itself
+  const bad = async (p) => { try { await p; return 'ok'; } catch (e) { return e.code || e.message; } };
+  assert.equal(await bad(networkService.saveLocation({ label: 'X', latitude: 0, longitude: 0 })), '22023');
+  assert.equal(await bad(networkService.saveLocation({ label: 'X', latitude: null, longitude: 36.8 })), '22023');
+  assert.equal(await bad(networkService.saveLocation({ label: 'X', latitude: -1.2, longitude: 36.8, areaText: 'x'.repeat(81) })), '22023');
+  await q('delete from network_business_locations where tenant_id=$1', [S]);
+  assert.equal((await networkService.locationStatus()).status, 'NOT_SET');
 });

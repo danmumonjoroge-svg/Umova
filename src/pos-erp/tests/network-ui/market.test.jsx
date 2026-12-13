@@ -10,6 +10,7 @@ import MarketShopPage from '/home/claude/proj/pos-erp/pages/MarketShopPage.jsx';
 import MarketListingsPage from '/home/claude/proj/pos-erp/pages/MarketListingsPage.jsx';
 import MarketOrdersPage from '/home/claude/proj/pos-erp/pages/MarketOrdersPage.jsx';
 import MarketReviewsPage from '/home/claude/proj/pos-erp/pages/MarketReviewsPage.jsx';
+import { networkService } from '/home/claude/proj/pos-erp/services/networkService.js';
 import MarketWorkspace from '/home/claude/proj/pos-erp/pages/workspaces/MarketWorkspace.jsx';
 
 const S = '00000000-0000-0000-0000-0000000000a1';
@@ -262,4 +263,31 @@ test('Other places: the owner chooses which places show on the market; nothing i
   cleanup(); as(VIEWER); mount(<MarketShopPage />);
   await screen.findByText('Other places on Umova Market', {}, T);
   assert.equal(screen.queryByText('Save Westlands Branch'), null, 'no save buttons without the settings right');
+});
+
+test('Business location: the market follows My Business (one source), the pin stays private until the owner opts in, then it is shared rounded', async () => {
+  await q("delete from network_business_locations where tenant_id=$1", [S]);
+  as(OWNER);
+  const view = async () => (await q("select market_shops_in_view(-2,36,0,38) j"))[0].j;
+  const mine = async () => (await q("select county, town, latitude::float8 lat, longitude::float8 lng, share_pin, is_public from market_seller_profiles where tenant_id=$1", [S]))[0];
+  // 10. the owner sets the business location once, in My Business...
+  await networkService.saveLocation({ label: 'Main shop', county: 'Kiambu', town: 'Kikuyu', areaText: 'Kikuyu Market', landmark: 'Next to the chemist', addressText: 'PRIVATE-DOOR-7', latitude: -1.245612, longitude: 36.654399, pinConfirmed: true, gpsAccuracyM: 12 });
+  // ...and the market profile has it, without anything typed on the market side
+  await until(async () => { const m = await mine(); assert.deepEqual([m.county, m.town, m.lat, m.lng], ['Kiambu', 'Kikuyu', -1.245612, 36.654399]); });
+  // 9. sharing stays opt-in: by default nothing is on the public map
+  let m = await mine(); assert.deepEqual([m.share_pin, m.is_public], [false, false]);
+  assert.ok(!JSON.stringify(await view()).includes('Kikuyu Market'), 'not on the public map before the owner opts in');
+  await q("update market_seller_profiles set is_public=true, share_pin=true where tenant_id=$1", [S]);
+  const shared = JSON.stringify(await view());
+  assert.ok(/-1\.246/.test(shared) && /36\.654/.test(shared), 'shared rounded to 3 decimals');
+  assert.ok(!/-1\.2456123|36\.6543987/.test(shared), 'the exact pin is never public');
+  for (const w of ['PRIVATE-DOOR-7', 'Next to the chemist', 'tenant_id', 'Kikuyu Market']) assert.ok(!shared.includes(w), 'not public: ' + w);
+  // moving the pin in My Business moves the market's too, and the opt-in choices are left alone
+  await networkService.saveLocation({ id: (await q("select id from network_business_locations where tenant_id=$1", [S]))[0].id, label: 'Main shop', county: 'Kiambu', town: 'Limuru', latitude: -1.1111, longitude: 36.5555, pinConfirmed: true });
+  await until(async () => { const x = await mine(); assert.deepEqual([x.town, x.lat, x.lng, x.share_pin, x.is_public], ['Limuru', -1.1111, 36.5555, true, true]); });
+  assert.ok(/-1\.111/.test(JSON.stringify(await view())));
+  // turning sharing off hides it again at once
+  await q("update market_seller_profiles set share_pin=false where tenant_id=$1", [S]);
+  assert.ok(!/-1\.111/.test(JSON.stringify(await view())));
+  await q("delete from network_business_locations where tenant_id=$1", [S]);
 });

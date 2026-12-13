@@ -22,6 +22,15 @@ export function boundsOf(points) {
   return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
 }
 
+// A polygon (GeoJSON geometry) of roughly a circle of `meters` around a point: shows how sure the phone was. 48 sides is smooth enough at phone sizes.
+export function circlePolygon(center, meters, steps = 48) {
+  const lat = Number(center.lat), lng = Number(center.lng), r = Math.min(Math.max(Number(meters) || 0, 0), 50000);
+  const dLat = r / 111320, dLng = r / (111320 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  const ring = [];
+  for (let i = 0; i <= steps; i++) { const a = (i / steps) * 2 * Math.PI; ring.push([+(lng + dLng * Math.cos(a)).toFixed(6), +(lat + dLat * Math.sin(a)).toFixed(6)]); }
+  return { type: 'Polygon', coordinates: [ring] };
+}
+
 // opens the phone's own maps app for directions: no key, no cost
 export const directionsUrl = (p) => (validPoint(p) ? `https://www.google.com/maps/dir/?api=1&destination=${Number(p.lat)},${Number(p.lng)}` : null);
 
