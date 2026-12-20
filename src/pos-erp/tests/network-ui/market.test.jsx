@@ -31,6 +31,8 @@ const T = { timeout: 10000 };
 const body = () => document.body.textContent;
 const type = (label, v) => fireEvent.change(screen.getByLabelText(label), { target: { value: v } });
 afterEach(() => cleanup());
+// every test shopper has an ID on file (placing an order needs one, SQL 0017)
+await q("insert into market_buyer_identity (user_id, id_number, full_name, phone, id_photo_path, status, consent_at) select u::uuid, '2000000' || n, 'Test Shopper ' || n, '0712000000', u || '/seed.jpg', 'PENDING', now() from (values ('"+U1+"',1),('33333333-0000-0000-0000-000000000002',2),('33333333-0000-0000-0000-000000000003',3)) v(u,n) on conflict do nothing");
 after(() => globalThis.__pool.end());
 
 test('Shop settings: the business is typed once (My Business Profile); this page shows it and keeps only market settings', async () => {

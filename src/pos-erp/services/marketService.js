@@ -1,4 +1,3 @@
-/* global globalThis */
 // src/pos-erp/services/marketService.js
 //
 // Umova Market (seller side, inside My Business): the ONLY place this app talks to the market_* database functions
@@ -7,6 +6,16 @@
 // The shop's tenant comes from the signed-in session on the server: no screen ever sends a tenant id.
 
 import { posSupabase as supabase } from './posSupabaseClient';
+
+// a random file name for an uploaded picture. `window.crypto.randomUUID` only exists on https pages, so fall back to random bytes (the app's lint rules do not know `globalThis`)
+export function randomFileId() {
+  const c = typeof window !== 'undefined' ? window.crypto : undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  const b = new Uint8Array(16);
+  if (c && c.getRandomValues) c.getRandomValues(b); else for (let i = 0; i < b.length; i += 1) b[i] = Math.floor(Math.random() * 256);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
 
 async function rpc(name, args) {
   const { data, error } = await supabase.rpc(name, args);
@@ -19,6 +28,13 @@ export const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/web
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 export const marketService = {
+  // other places of the shop on the market (typed once in My Business Profile > My places; here only chosen)
+  myPlaces: () => rpc('market_my_places'),
+  setPlace: (id, p) => rpc('market_set_place', { p_location_id: id, p_kind: p.kind, p_public: !!p.is_public, p_share_pin: !!p.share_pin, p_note: orNull((p.note || '').trim()) }),
+  // maps: where the shopper wants the goods, where my delivery is, and sharing my vehicle's location (only while the goods are on the way)
+  orderMap: (orderId) => rpc('market_seller_order_map', { p_order_id: orderId }),
+  shareLocation: (orderId, lat, lng, accuracy) => rpc('market_share_location', { p_order_id: orderId, p_lat: lat, p_lng: lng, p_accuracy_m: orNull(accuracy) }),
+  stopSharing: (orderId) => rpc('market_stop_sharing_location', { p_order_id: orderId }),
   // product photo: the file goes to the shop's own folder in the public 'market-images' bucket (the database allows nothing else), then the address is attached to the product
   async uploadPhoto(listingId, file) {
     const ext = PHOTO_TYPES[file?.type];
@@ -26,7 +42,7 @@ export const marketService = {
     if (file.size > PHOTO_MAX_BYTES) throw Object.assign(new Error('That picture is too big. Use one under 2 MB.'), { code: '22023' });
     const prof = await rpc('market_my_profile');
     if (!prof?.exists) throw Object.assign(new Error('Set up your market shop first.'), { code: 'P0413' });
-    const path = `${prof.public_id}/${window.crypto.randomUUID()}.${ext}`;
+    const path = `${prof.public_id}/${randomFileId()}.${ext}`;
     const up = await supabase.storage.from('market-images').upload(path, file, { contentType: file.type, upsert: false, cacheControl: '31536000' });
     if (up.error) throw up.error;
     const { data } = supabase.storage.from('market-images').getPublicUrl(path);
