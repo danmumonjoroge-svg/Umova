@@ -33,6 +33,17 @@ export default function GeoMap({ markers = [], center, zoom = 12, fit = false, h
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // when the chosen place changes (a new town, "Use my current location", a tap on the map) the map moves there too; it used to stay where it started
+  const lastCenter = useRef(null);
+  useEffect(() => {
+    const map = mapRef.current; if (!ready || !map || fit || !validPoint(center)) return;
+    const k = `${Number(center.lat)},${Number(center.lng)}`;
+    if (lastCenter.current === null) { lastCenter.current = k; return; }
+    if (lastCenter.current === k) return;
+    lastCenter.current = k; map.easeTo({ center: [Number(center.lng), Number(center.lat)], duration: 500 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center && center.lat, center && center.lng, ready, fit]);
+
   // keep the pins in step with `markers`
   useEffect(() => {
     const map = mapRef.current, ml = libRef.current;
