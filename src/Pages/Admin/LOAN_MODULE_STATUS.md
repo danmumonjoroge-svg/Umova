@@ -10,8 +10,8 @@ As of 21 December 2026. **Built** = code written and database logic tested on lo
 | 3. Guarantors and security | Partly built | See below |
 | Added: refinancing, restructuring, rescheduling | Built | See below |
 | 4. Chama and business products | Built | Group record for chamas; inventory security; affordability rule (Stage 5) |
-| 5. Business ERP and M-Pesa assessment | Not started | 40% rule, inventory limit, statement analysis, payslip entry |
-| 6. Approvals, dashboards, reports | Not started | Limits, history, filters, reports |
+| 5. Business ERP and M-Pesa assessment | Partly built | M-Pesa statements; fuller ERP figures; rule for personal and Chama loans |
+| 6. Approvals, dashboards, reports | Portfolio report built | Approval limits and history, collections, guarantor exposure report |
 | 7. CSS and responsive | Started | Only per-screen CSS so far; printing of statements and agreements |
 | 8. Testing and delivery | Not started | End-to-end tests, reconciliation to ledger, setup guide |
 
@@ -62,11 +62,38 @@ As of 21 December 2026. **Built** = code written and database logic tested on lo
 - The existing Business Loan (4%) is unchanged.
 - **Not enforced yet:** the 40% retained cashflow rule and the inventory lending limit.
 
+## Stage 5 assessment (`/admin/loan-assessment`)
+**Built**
+- Assessment records with source, period, evidence snapshot and verification.
+- Maximum instalment = 60% of verified net cashflow less existing debt (the 40% retained rule); working capital loans are refused without a verified assessment, above its ceiling, or with a breaking instalment.
+- Business ERP figures read directly: sales, cost of goods sold, gross profit, expenses, purchases, net cashflow (cash and accrual), stock turnover, stock age and condition, eligible stock.
+- Inventory limit = eligible stock x lending ratio, less stock already pledged to other loans; stock is pledged at disbursement and freed at closure.
+- A business must be linked to the member before its ERP data is used.
+- Payslip typed in (no upload); a warning when sources differ by more than 20%.
+
+**Remaining**
+- M-Pesa statement upload and analysis (needs a sample statement).
+- Opening and closing stock at the period dates (only current stock is read).
+- The 40% rule for personal and Chama loans; a second person to verify.
+- Stock pledges are by value, not by item.
+
+**Set before use**
+- `loan_settings.inventory_lending_ratio` is empty on purpose. `inventory_max_age_days` is 90, my assumption.
+- Fill `loan_erp_movement_map` with your movement types, for example `insert into loan_erp_movement_map values ('SALE','sale'), ('PURCHASE','purchase');`. The screen lists your types if the map is empty.
+- Run `phase68` after the ERP tables exist.
+
+## Loan portfolio (`/admin/loan-portfolio`)
+Built: loan book, issued, scheduled interest, PAR 30, default and in-arrears amounts by product, every loan with its status, filters (product, status, disbursement dates), reconciliation to ledger 1011, and PDF, Word and Excel (CSV) downloads of whatever is filtered.
+- Default = over 90 days overdue, legal recovery, auction or written off. Confirm against your collections policy.
+- Word download is an HTML file with a .doc extension (opens in Word), not a native .docx.
+- Covers scheduled loans only; older loans appear once backfilled.
+- Not built: balances as at a past date, a per-loan statement download, the old ledger-based dashboard stays at `/admin/loans`.
+
 ## Folders
 - Admin side: `src/Pages/Admin/` (screens, one CSS file each, APIs, SQL, tests)
 - Member side: `src/components/Dashboard/` (`Loans.js`, `MemberLoanAccounts.js` and `.css`)
 
 ## Deploy
-1. Staging: run `phase60` to `phase66` in order. Do not run the test files (`00_` to `07_`) there.
+1. Staging: run `phase60` to `phase68` in order. Do not run the test files (`00_` to `07_`) there.
 2. Add staff, or no one can change loans: `insert into loan_staff values ('<auth user id>');`
 3. Add accounts `INSURANCE_PAYABLE` and `LOAN_FEE_INCOME`, then copy `src` over your project.

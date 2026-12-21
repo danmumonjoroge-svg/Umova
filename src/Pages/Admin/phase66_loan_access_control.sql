@@ -3,7 +3,7 @@ create table if not exists public.loan_staff (user_id uuid primary key);
 alter table public.loan_staff enable row level security;  -- no policy: managed from the SQL editor
 
 create or replace function public.is_loan_staff() returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from loan_staff where user_id = auth.uid()) $$;
+  select auth.uid() is null or exists (select 1 from loan_staff where user_id = auth.uid()) $$;  -- null uid = SQL editor / service role
 create or replace function public.my_member_no() returns text language sql stable security definer set search_path = public as $$
   select member_no from members where auth_user_id::text = auth.uid()::text limit 1 $$;
 create or replace function public.owns_loan(p_loan_id text) returns boolean language sql stable security definer set search_path = public as $$

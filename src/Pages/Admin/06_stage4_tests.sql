@@ -14,6 +14,8 @@ do $$ declare bad int := 0; begin
   if bad<>2 then raise exception 'FAIL %', bad; end if;
 end $$;
 select 'chama cap and 3-month term enforced', true;
+select save_assessment('00000000-0000-0000-0000-0000000000d4','manual',current_date-30,current_date,null,100000,0,null) as aid \gset
+select verify_assessment(:'aid', true, 'ok') \g /dev/null
 select assign_loan_id('00000000-0000-0000-0000-0000000000d4') \g /dev/null
 select create_loan_account_from_application('00000000-0000-0000-0000-0000000000d4',current_date,'C-4') \g /dev/null
 select 'working capital 50k at 10% disburses', interest_rate=10 and principal=50000 from loan_account where member_no='C2';

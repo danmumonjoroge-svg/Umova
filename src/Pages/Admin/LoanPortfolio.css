@@ -1,0 +1,20 @@
+/* Admin loan portfolio. Uses the tokens in Loan.css with fallbacks; scoped to .lpf */
+.lpf { min-height: 100vh; padding: 24px; background: var(--bg-base, #0b0f17); color: var(--text-primary, #e6eaf0); }
+.lpf * { box-sizing: border-box; }
+.lpf-filters, .lpf-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; align-items: end; }
+.lpf label { display: grid; gap: 6px; color: var(--text-secondary, #8b96a8); }
+.lpf input, .lpf select { width: 100%; padding: 9px; background: var(--bg-input, #0f1420); color: var(--text-primary, #e6eaf0); border: 1px solid var(--hairline, #26303f); border-radius: var(--radius-sm, 6px); color-scheme: dark; }
+.lpf-actions { display: flex; gap: 8px; }
+.lpf button { padding: 9px 14px; border: 0; border-radius: var(--radius-sm, 6px); background: var(--accent, #5b8def); color: #0b0f17; font-weight: 600; cursor: pointer; }
+.lpf-kpis div { display: grid; gap: 4px; padding: 14px; background: var(--bg-panel, #141a26); border: 1px solid var(--hairline, #26303f); border-radius: var(--radius-md, 10px); }
+.lpf-kpis span { color: var(--text-secondary, #8b96a8); font-size: 12px; }
+.lpf-kpis strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.lpf-table { overflow-x: auto; margin-bottom: 18px; background: var(--bg-panel, #141a26); border: 1px solid var(--hairline, #26303f); border-radius: var(--radius-md, 10px); }
+.lpf table { width: 100%; border-collapse: collapse; }
+.lpf th, .lpf td { padding: 10px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--hairline-soft, #1d2533); }
+.lpf td:nth-child(n+2) { font-variant-numeric: tabular-nums; }
+.lpf-tag { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(52, 211, 153, .12); color: #34d399; }
+.lpf-tag.s-inarrears { background: rgba(251, 191, 36, .12); color: #fbbf24; }
+.lpf-tag.s-default, .lpf-tag.s-legalrecovery, .lpf-tag.s-auction, .lpf-tag.s-writtenoff { background: rgba(244, 63, 94, .12); color: #f43f5e; }
+.lpf-tag.s-completed, .lpf-tag.s-refinanced { background: rgba(139, 150, 168, .15); color: #8b96a8; }
+.lpf-note { max-width: 760px; color: var(--text-secondary, #8b96a8); }

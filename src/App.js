@@ -58,6 +58,8 @@ import AdminLoanRepaymentDesk from "./Pages/Admin/LoanRepaymentDesk";
 import AdminLoanGuarantors    from "./Pages/Admin/LoanGuarantors";
 import AdminLoanAdjustments   from "./Pages/Admin/LoanAdjustments";
 import AdminLoanScheduleView  from "./Pages/Admin/LoanScheduleView";
+import AdminLoanPortfolio     from "./Pages/Admin/LoanPortfolio";
+import AdminLoanAssessment    from "./Pages/Admin/LoanAssessment";
 import AdminInterestDashboard from "./Pages/Admin/InterestDashboard";
 import AdminTrialBalance      from "./Pages/Admin/TrialBalance";
 import AdminIncomeStatement   from "./Pages/Admin/IncomeStatement";
@@ -375,6 +377,8 @@ function App() {
           <Route path="loan-repayment-desk" element={<AdminLoanRepaymentDesk />} />
           <Route path="loan-guarantors" element={<AdminLoanGuarantors />} />
           <Route path="loan-schedule-view" element={<AdminLoanScheduleView />} />
+          <Route path="loan-portfolio" element={<AdminLoanPortfolio />} />
+          <Route path="loan-assessment" element={<AdminLoanAssessment />} />
           <Route path="interest-dashboard" element={<AdminInterestDashboard />} />
           <Route path="trial-balance" element={<AdminTrialBalance />} />
           <Route path="income-statement" element={<AdminIncomeStatement />} />
