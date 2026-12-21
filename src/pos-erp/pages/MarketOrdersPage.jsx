@@ -8,13 +8,15 @@ import { FitPage, FilterChips, Pill, LoadingBlock, EmptyBlock, Notice } from '..
 import { OfflineBanner, useLoad, useOnline, primaryBtn, ghostBtn, dangerBtn } from '../components/network/networkKit';
 import { marketService } from '../services/marketService';
 import OrderMapPanel from '../components/market/OrderMapPanel';
+import OrderMoneyPanel from '../components/market/OrderMoneyPanel';
 import { usePermissions } from '../navigation/PermissionsContext';
 import { FILTERS, channelLabel, handoverHint, mapMarketError, money, needsReason, orderLabel, orderTone, sellerActions, VEHICLE_LABEL } from '../utils/marketHelpers';
 
-function OrderCard({ o, canAct, busy, onAct }) {
+function OrderCard({ o, canAct, canPay, canReturn, busy, onAct, onChanged }) {
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
   const [mapOpen, setMapOpen] = useState(false);
+  const [moneyOpen, setMoneyOpen] = useState(false);
   const acts = canAct ? sellerActions(o) : [];
   const hint = handoverHint(o);
   const cls = { primary: primaryBtn, ghost: ghostBtn, danger: dangerBtn };
@@ -42,6 +44,8 @@ function OrderCard({ o, canAct, busy, onAct }) {
       {o.fulfilment !== 'COLLECTION' && ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'DISPATCHED', 'COLLECTED'].includes(o.status) && (
         <button type="button" className="mt-2 text-[12px] font-semibold text-[#1F6B45] underline" aria-expanded={mapOpen} onClick={() => setMapOpen((v) => !v)}>{mapOpen ? 'Hide map' : 'Show on map'}</button>)}
       {mapOpen && <OrderMapPanel order={o} />}
+      <button type="button" className="mt-2 ml-3 text-[12px] font-semibold text-[#1F6B45] underline" aria-expanded={moneyOpen} onClick={() => setMoneyOpen((v) => !v)}>{moneyOpen ? 'Hide money' : 'Money & returns'}</button>
+      {moneyOpen && <OrderMoneyPanel order={o} canPay={canPay} canReturn={canReturn} onChanged={onChanged} />}
       {hint && o.status === 'READY' && <p className="mt-2 text-[11.5px] text-[#6B4F0B] bg-[#FBF3D5] rounded-lg px-2 py-1">{hint}</p>}
       {o.seller_note && <p className="mt-1 text-[12px] text-[#5E6350]">Your note: {o.seller_note}</p>}
       {acts.length > 0 && !declining && (
@@ -64,6 +68,9 @@ export default function MarketOrdersPage() {
   const online = useOnline();
   const { can } = usePermissions();
   const canAct = can('sales.create');
+  const canPay = can('payments.record');
+  const canReturn = can('refunds.approve');
+  const todo = useLoad(() => marketService.moneyTodo().catch(() => null), []);
   const list = useLoad(() => marketService.orders(), []);
   const [filter, setFilter] = useState('NEW');
   const [busyId, setBusyId] = useState(null);
@@ -82,10 +89,15 @@ export default function MarketOrdersPage() {
       toolbar={<FilterChips options={FILTERS.map((x) => ({ key: x.key, label: x.label, count: rows.filter(x.test).length }))} value={filter} onChange={setFilter} />}>
       {!online && <OfflineBanner />}
       {err && <Notice tone="bad">{err}</Notice>}
+      {todo.data && ((todo.data.refunds_due || []).length > 0 || (todo.data.failed || []).length > 0) && (
+        <Notice tone="gold"><span data-money-todo>
+          {(todo.data.refunds_due || []).length > 0 && <>Money to send back to shoppers: {(todo.data.refunds_due || []).map((r) => `${r.order_ref} (${money(r.amount)})`).join(', ')}. </>}
+          {(todo.data.failed || []).length > 0 && <>Not yet recorded as sales: {(todo.data.failed || []).map((r) => r.order_ref).join(', ')}. Open “Money &amp; returns” on those orders.</>}
+        </span></Notice>)}
       {list.loading && !list.data ? <LoadingBlock />
         : list.error && !list.data ? <Notice>Could not load orders. <button type="button" className="underline font-semibold" onClick={list.reload}>Try again</button></Notice>
         : shown.length === 0 ? <EmptyBlock>{filter === 'NEW' ? 'No new orders waiting for you.' : 'Nothing here.'}</EmptyBlock>
-        : <div className="grid gap-3 sm:grid-cols-2">{shown.map((o) => <OrderCard key={o.order_id} o={o} canAct={canAct} busy={busyId === o.order_id} onAct={act} />)}</div>}
+        : <div className="grid gap-3 sm:grid-cols-2">{shown.map((o) => <OrderCard key={o.order_id} o={o} canAct={canAct} canPay={canPay} canReturn={canReturn} busy={busyId === o.order_id} onAct={act} onChanged={() => { list.reload(); todo.reload(); }} />)}</div>}
     </FitPage>
   );
 }

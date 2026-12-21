@@ -72,6 +72,15 @@ export const marketService = {
   orders: (status = null) => rpc('market_seller_orders', { p_status: status, p_limit: 100, p_offset: 0 }),
   orderAction: (orderId, action, note = null) => rpc('market_seller_order_action', { p_order_id: orderId, p_action: action, p_note: orNull(note) }),
   // reviews and the shop's own numbers
+  // money: payments, the sale an order became, returns and refunds (schema phase63_market_19)
+  orderMoney: (orderId) => rpc('market_order_money', { p_order_id: orderId }),
+  recordPayment: (orderId, method, amount, reference) => rpc('market_record_order_payment', { p_order_id: orderId, p_method: method, p_amount: amount, p_reference: orNull((reference || '').trim()) }),
+  suggestReceived: (orderId) => rpc('market_suggest_c2b', { p_order_id: orderId }),
+  matchReceived: (orderId, c2bId, amount = null) => rpc('market_match_c2b', { p_order_id: orderId, p_c2b_id: c2bId, p_amount: amount }),
+  retryPosting: (orderId) => rpc('market_retry_posting', { p_order_id: orderId }),
+  returnItems: (orderId, lines, reason) => rpc('market_order_return', { p_order_id: orderId, p_lines: lines, p_reason: (reason || '').trim() }),
+  confirmRefund: (refundId, reference) => rpc('market_confirm_refund_paid', { p_refund_row: refundId, p_reference: orNull((reference || '').trim()) }),
+  moneyTodo: () => rpc('market_money_todo'),
   dashboard: (days = 90) => rpc('market_seller_dashboard', { p_days: days }),
   replyReview: (reviewId, text) => rpc('market_seller_reply_review', { p_review_id: reviewId, p_text: text }),
 };

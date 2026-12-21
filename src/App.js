@@ -54,6 +54,10 @@ import AdminLoanDisbursement  from "./Pages/Admin/LoanDisbursement";
 import AdminLoanRepayments    from "./Pages/Admin/LoanRepayments";
 import AdminLoanSchedule      from "./Pages/Admin/LoanSchedule";
 import AdminLoanPenalties     from "./Pages/Admin/LoanPenalties";
+import AdminLoanRepaymentDesk from "./Pages/Admin/LoanRepaymentDesk";
+import AdminLoanGuarantors    from "./Pages/Admin/LoanGuarantors";
+import AdminLoanAdjustments   from "./Pages/Admin/LoanAdjustments";
+import AdminLoanScheduleView  from "./Pages/Admin/LoanScheduleView";
 import AdminInterestDashboard from "./Pages/Admin/InterestDashboard";
 import AdminTrialBalance      from "./Pages/Admin/TrialBalance";
 import AdminIncomeStatement   from "./Pages/Admin/IncomeStatement";
@@ -367,6 +371,10 @@ function App() {
           <Route path="loan-repayments" element={<AdminLoanRepayments />} />
           <Route path="loan-schedule" element={<AdminLoanSchedule />} />
           <Route path="loan-penalties" element={<AdminLoanPenalties />} />
+          {/* Loan module: scheduled loans. "loan-repayments" stays for older loans with no schedule. */}
+          <Route path="loan-repayment-desk" element={<AdminLoanRepaymentDesk />} />
+          <Route path="loan-guarantors" element={<AdminLoanGuarantors />} />
+          <Route path="loan-schedule-view" element={<AdminLoanScheduleView />} />
           <Route path="interest-dashboard" element={<AdminInterestDashboard />} />
           <Route path="trial-balance" element={<AdminTrialBalance />} />
           <Route path="income-statement" element={<AdminIncomeStatement />} />
@@ -396,6 +404,7 @@ function App() {
           {/* My Business approvals + Chama oversight + Elimu management (approver roles; nav hides them
               from others, and ApproverOnly blocks direct URL access) */}
           <Route element={<ApproverOnly />}>
+            <Route path="loan-adjustments" element={<AdminLoanAdjustments />} />
             <Route path="pos-admin" element={<AdminPOSHub />} />
             <Route path="pos-tenants" element={<AdminPOSTenants />} />
             <Route path="pos-requests" element={<AdminPOSRequests />} />

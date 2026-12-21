@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { supabase } from "../../supabaseClient";
+import { assignLoanId } from "./loanAccountAPI";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "../../asset/logo/umovalogo.png";
@@ -44,8 +45,7 @@ const nextSequence = (existingIds, prefix, padLength) => {
 const generateApplicationId = (existingApplicationIds) =>
   nextSequence(existingApplicationIds, `APP${CURRENT_YEAR}`, 5);
 
-const generateLoanId = (existingLoanIds) =>
-  nextSequence(existingLoanIds, `LN${CURRENT_YEAR}`, 6);
+// Loan IDs are now minted by Postgres (assign_loan_id) — see services/loanAccountAPI.js.
 
 // 1. Safe Date Parser Helper
 const parseValidDate = (dateVal) => {
@@ -240,6 +240,8 @@ const buildProducts = (savings, multiplier) => ({
   "Business Loan":      { rate: 4,  insRate: 2, maxDuration: 24, minMonths: 3, maxAmount: savings * multiplier,    reqSecurity: true  },
   "School Fees Loan":   { rate: 3,  insRate: 1, maxDuration: 12, minMonths: 3, maxAmount: savings * multiplier,    reqSecurity: false },
   "Asset Finance Loan": { rate: 5,  insRate: 2, maxDuration: 48, minMonths: 6, maxAmount: savings * multiplier,    reqSecurity: true  },
+  "Chama Project Loan":       { rate: 3,  insRate: 0, maxDuration: 3, minMonths: 0, maxAmount: 100000, reqSecurity: true },
+  "Business Working Capital": { rate: 10, insRate: 0, maxDuration: 3, minMonths: 0, maxAmount: 50000,  reqSecurity: true },
 });
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -1224,6 +1226,7 @@ export default function LoanApplicationAdmin() {
         duration:            Number(form.duration),
         net_income:          Number(form.net_income),
         purpose:             form.purpose,
+        chama_name:          form.loan_type === "Chama Project Loan" ? (form.chama_name || "").trim() : null,
         security_type:       form.security_type,
         security_value:      Number(form.security_value || 0),
         guarantors:          [form.guarantor_1_no, form.guarantor_2_no].filter(Boolean),
@@ -1309,12 +1312,13 @@ export default function LoanApplicationAdmin() {
       if (!data || data.length === 0) throw new Error("Update failed");
 
       const approvalLevel = getApprovalLevel(loan.amount);
-      const loanId = generateLoanId(applications.map((a) => a.loan_id));
+      // Permanent Loan ID is minted by Postgres (race-safe, FIN-PER/CHA/BIZ-YYYY-NNNNNN).
+      // assignLoanId is idempotent: re-approving never changes an existing ID.
+      const loanId = await assignLoanId(loan.id);
 
       try {
         await supabase.from("loan_application").update({
           workflow_status:  "approved",
-          loan_id:          loanId,
           approval_level:   approvalLevel,
         }).eq("id", loan.id);
       } catch (extErr) {
@@ -1671,6 +1675,13 @@ export default function LoanApplicationAdmin() {
                     </div>
                   )}
                 </div>
+              )}
+
+              {form.loan_type === "Chama Project Loan" && (
+                <label className="field">
+                  <span>Chama name (use the same spelling on every loan)</span>
+                  <input name="chama_name" required value={form.chama_name || ""} onChange={handleInputChange} />
+                </label>
               )}
 
               <label className="field">

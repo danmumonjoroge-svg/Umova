@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { supabase } from "../../supabaseClient";
 import { postJournal } from "../../services/journalAPI";
 import { getSystemAccount } from "../../services/chartOfAccountsAPI";
+import { createLoanAccount, markDisbursementPosted } from "./loanAccountAPI";
 import "./LoanDisbursement.css";
+import { postPendingAdjustmentJournals } from "./loanAdjustmentAPI";
 
 export default function LoanDisbursement() {
 
@@ -10,6 +12,9 @@ export default function LoanDisbursement() {
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [reference, setReference] = useState("");
   const [disbursementDate, setDisbursementDate] = useState("");
+  const [frequency, setFrequency] = useState("monthly");
+  const [firstDueDate, setFirstDueDate] = useState("");
+  const [gracePeriods, setGracePeriods] = useState(0);
   const [loading, setLoading] = useState(false);
   const [listLoading, setListLoading] = useState(false);
 
@@ -66,68 +71,80 @@ export default function LoanDisbursement() {
       const amount = n(selectedLoan.amount);
       const totalInterest = n(selectedLoan.total_interest);
 
-      // ================= 1. CREATE LOAN RECORD =================
-      const { data: loan, error: loanError } = await supabase
-        .from("loans")
-        .insert([{
-          member_no: selectedLoan.member_no,
-          amount,
-          loan_type: selectedLoan.loan_type,
-          status: "active",
-
-          disbursed_at: disbursementDate,
-          reference_code: reference
-        }])
-        .select()
-        .single();
-
-      if (loanError) throw loanError;
-
-      // ================= 2. POST TO ACCOUNTING — PRINCIPAL DISBURSEMENT =================
-      // Routed through the central posting engine (journal_entries ->
-      // journal_lines -> general_ledger) instead of writing general_ledger
-      // directly, so this disbursement is traceable back to a journal entry
-      // and validated for debit=credit before it's allowed to post.
-      const glReference = `LN-${Date.now()}`;
-
-      const loanReceivableAcct = await getSystemAccount("LOAN_RECEIVABLE");
-      const cashAcct = await getSystemAccount("CASH");
-
-      await postJournal({
-        member_no: selectedLoan.member_no,
-        reference: glReference,
-        date: disbursementDate,
-        description: `Loan Disbursement (Ext. Ref: ${reference})`,
-        lines: [
-          { account_id: loanReceivableAcct, debit: amount, credit: 0 },
-          { account_id: cashAcct, debit: 0, credit: amount },
-        ],
+      // ================= 1. CREATE LOAN ACCOUNT + REPAYMENT SCHEDULE =================
+      // One database transaction: permanent Loan ID, loan_account row, and every
+      // instalment. Safe to retry — an existing loan is returned, never duplicated.
+      const acct = await createLoanAccount({
+        applicationId: selectedLoan.id,
+        disbursedAt: disbursementDate,
+        reference,
+        frequency,
+        firstDueDate: firstDueDate || null,
+        gracePeriods: Number(gracePeriods || 0),
       });
+      const loanId = acct.loan_id;
 
-      // ================= 3. POST TO ACCOUNTING — INTEREST CHARGE =================
-      // Only post if the application carries a total_interest figure.
-      // NOTE: this debits Interest Income and credits General Income, which
-      // is the same treatment the pre-existing code used before this was
-      // migrated to system-account lookups — worth a real accounting
-      // review, since the more usual entry would debit a receivable and
-      // credit Interest Income, not the reverse. Left unchanged here since
-      // that's a business-logic decision, not a hardcoding cleanup.
-      if (totalInterest > 0) {
+      // Legacy "loans" table: only written the first time, so a retry cannot duplicate it.
+      if (acct.created) {
+        const { error: loanError } = await supabase
+          .from("loans")
+          .insert([{
+            member_no: selectedLoan.member_no,
+            amount,
+            loan_type: selectedLoan.loan_type,
+            status: "active",
+            disbursed_at: disbursementDate,
+            reference_code: reference
+          }]);
+        if (loanError) throw loanError;
+      }
 
-        const intReference = `LN-INT-${Date.now()}`;
-        const interestIncomeAcct = await getSystemAccount("INTEREST_INCOME");
-        const generalIncomeAcct = await getSystemAccount("GENERAL_INCOME");
+      // ================= 2/3. ACCOUNTING — only if not already posted =================
+      // Posted through the central posting engine (journal_entries -> journal_lines ->
+      // general_ledger). The loan_id is now carried on the journal so statements can
+      // find it. acct.journal_posted guards against double-posting on a retry.
+      if (!acct.journal_posted) {
+        const glReference = `DISB-${loanId}`;
+
+        const loanReceivableAcct = await getSystemAccount("LOAN_RECEIVABLE");
+        const cashAcct = await getSystemAccount("CASH");
 
         await postJournal({
           member_no: selectedLoan.member_no,
-          reference: intReference,
+          loan_id: loanId,
+          reference: glReference,
           date: disbursementDate,
-          description: "Interest on Loan Charged",
+          description: `Loan Disbursement ${loanId} (Ext. Ref: ${reference})`,
+          source_module: "loan_disbursement",
           lines: [
-            { account_id: interestIncomeAcct, debit: totalInterest, credit: 0 },
-            { account_id: generalIncomeAcct, debit: 0, credit: totalInterest },
+            { account_id: loanReceivableAcct, debit: amount, credit: 0 },
+            { account_id: cashAcct, debit: 0, credit: amount },
           ],
         });
+
+        // Interest charge — UNCHANGED accounting treatment (see note in report):
+        // debits Interest Income / credits General Income, which is unusual and needs
+        // an accounting decision before Stage 2 relies on it.
+        if (totalInterest > 0) {
+          const interestIncomeAcct = await getSystemAccount("INTEREST_INCOME");
+          const generalIncomeAcct = await getSystemAccount("GENERAL_INCOME");
+
+          await postJournal({
+            member_no: selectedLoan.member_no,
+            loan_id: loanId,
+            reference: `DISB-INT-${loanId}`,
+            date: disbursementDate,
+            description: `Interest on Loan Charged ${loanId}`,
+            source_module: "loan_disbursement",
+            lines: [
+              { account_id: interestIncomeAcct, debit: totalInterest, credit: 0 },
+              { account_id: generalIncomeAcct, debit: 0, credit: totalInterest },
+            ],
+          });
+        }
+
+        await markDisbursementPosted(loanId, glReference);
+        await postPendingAdjustmentJournals(); // settles a refinanced loan in the ledger
       }
 
       // ================= 4. UPDATE APPLICATION STATUS =================
@@ -142,7 +159,7 @@ export default function LoanDisbursement() {
 
       if (appError) throw appError;
 
-      alert("Loan Disbursed Successfully");
+      alert(`Loan Disbursed Successfully — Loan ID ${loanId}`);
 
       // ================= 5. OPTIMISTIC + AUTHORITATIVE REFRESH =================
       // Remove immediately from the visible list so it can't be
@@ -152,6 +169,9 @@ export default function LoanDisbursement() {
       setSelectedLoan(null);
       setReference("");
       setDisbursementDate("");
+      setFirstDueDate("");
+      setGracePeriods(0);
+      setFrequency("monthly");
 
       await loadApplications();
 
@@ -264,6 +284,25 @@ export default function LoanDisbursement() {
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
                 />
+              </label>
+
+              <label className="field">
+                <span>Repayment Frequency</span>
+                <select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+                  <option value="monthly">Monthly</option>
+                  <option value="fortnightly">Fortnightly</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </label>
+
+              <label className="field">
+                <span>First Repayment Date (optional)</span>
+                <input type="date" value={firstDueDate} onChange={(e) => setFirstDueDate(e.target.value)} />
+              </label>
+
+              <label className="field">
+                <span>Grace Periods — interest-only instalments</span>
+                <input type="number" min="0" value={gracePeriods} onChange={(e) => setGracePeriods(e.target.value)} />
               </label>
 
               <div className="postingPreview">

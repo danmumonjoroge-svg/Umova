@@ -412,7 +412,8 @@
   margin-bottom: 14px;
 }
 
-.field input {
+.field input,
+.field select {
   background: var(--bg-input);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
@@ -425,7 +426,8 @@
   transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
