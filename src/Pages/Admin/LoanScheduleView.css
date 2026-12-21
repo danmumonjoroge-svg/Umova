@@ -1,0 +1,88 @@
+/* ============================================================
+   loan-repayment.css — repayment schedule view
+   Tokens are scoped to .lrs-page so they cannot clash with Loan.css
+   (dark) or LoanApplicationAdmin.css (gold/green), which both define
+   :root variables. Override --lrs-* to re-theme.
+============================================================ */
+.lrs-page {
+  --lrs-bg: var(--bg-panel, #141a26);
+  --lrs-raised: var(--bg-panel-raised, #1a2230);
+  --lrs-line: var(--hairline, #26303f);
+  --lrs-text: var(--text-primary, #e6eaf0);
+  --lrs-muted: var(--text-secondary, #8b96a8);
+  --lrs-accent: var(--accent, #5b8def);
+  --lrs-ok: var(--tier-excellent, #34d399);
+  --lrs-warn: var(--tier-fair, #fbbf24);
+  --lrs-bad: var(--tier-verypoor, #f43f5e);
+  --lrs-radius: 12px;
+
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 24px 28px 48px;
+  color: var(--lrs-text);
+  font-family: "Inter", -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+.lrs-page *, .lrs-page *::before, .lrs-page *::after { box-sizing: border-box; }
+
+.lrs-eyebrow { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--lrs-accent); margin-bottom: 4px; }
+.lrs-header h2 { margin: 0 0 14px; font-size: 22px; font-weight: 600; word-break: break-all; }
+
+.lrs-search { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.lrs-search input {
+  flex: 1 1 260px; min-width: 0; padding: 10px 12px; border-radius: 8px;
+  background: var(--lrs-raised); border: 1px solid var(--lrs-line); color: var(--lrs-text);
+}
+.lrs-search input:focus { outline: 2px solid var(--lrs-accent); outline-offset: 1px; }
+.lrs-search button {
+  padding: 10px 16px; border-radius: 8px; border: 0; cursor: pointer; font-weight: 600;
+  background: var(--lrs-accent); color: #0b0f17;
+}
+.lrs-search .lrs-ghost { background: transparent; color: var(--lrs-text); border: 1px solid var(--lrs-line); }
+
+.lrs-note { color: var(--lrs-muted); }
+.lrs-error { color: var(--lrs-bad); }
+
+.lrs-wrap { overflow-x: auto; border: 1px solid var(--lrs-line); border-radius: var(--lrs-radius); background: var(--lrs-bg); }
+.lrs-table { width: 100%; min-width: 860px; border-collapse: collapse; }
+.lrs-table th {
+  text-align: left; padding: 12px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--lrs-muted); background: var(--lrs-raised); border-bottom: 1px solid var(--lrs-line); white-space: nowrap;
+}
+.lrs-table td { padding: 10px 12px; border-bottom: 1px solid var(--lrs-line); white-space: nowrap; }
+.lrs-table tbody tr:last-child td { border-bottom: 0; }
+.lrs-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.lrs-table .strong { font-weight: 700; }
+.lrs-table .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+.lrs-table tfoot td { font-weight: 700; background: var(--lrs-raised); border-top: 1px solid var(--lrs-line); }
+
+/* status badges — paid / partial / upcoming / arrears are visually distinct, not colour-only (text label too) */
+.lrs-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid currentColor; }
+.lrs-upcoming   { color: var(--lrs-muted); }
+.lrs-current    { color: var(--lrs-accent); }
+.lrs-partial    { color: var(--lrs-warn); }
+.lrs-paid       { color: var(--lrs-ok); }
+.lrs-in_arrears { color: var(--lrs-bad); }
+.lrs-waived     { color: var(--lrs-muted); border-style: dashed; }
+
+/* mobile: each instalment becomes a stacked card */
+@media (max-width: 700px) {
+  .lrs-page { padding: 16px 14px 40px; }
+  .lrs-table { min-width: 0; }
+  .lrs-table thead { display: none; }
+  .lrs-table, .lrs-table tbody, .lrs-table tr, .lrs-table td, .lrs-table tfoot { display: block; width: 100%; }
+  .lrs-table tr { padding: 10px 12px; border-bottom: 1px solid var(--lrs-line); }
+  .lrs-table td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; white-space: normal; }
+  .lrs-table td::before { content: attr(data-label); color: var(--lrs-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .lrs-table tfoot td[colspan] { display: none; }
+  .lrs-table tfoot td.num::before { content: none; }
+}
+
+/* print: statement-style, light, no controls */
+@media print {
+  .lrs-page { --lrs-bg:#fff; --lrs-raised:#f3f3f3; --lrs-line:#bbb; --lrs-text:#000; --lrs-muted:#444; color:#000; padding:0; }
+  .lrs-search { display: none; }
+  .lrs-wrap { border: 0; overflow: visible; }
+  .lrs-table { min-width: 0; font-size: 11px; }
+  .lrs-badge { border: 0; padding: 0; color: #000; }
+}

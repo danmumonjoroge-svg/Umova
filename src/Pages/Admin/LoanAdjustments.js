@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../supabaseClient";
 import { requestRefinance, adjustLoan, postPendingAdjustmentJournals } from "./loanAdjustmentAPI";
-import "./loan-guarantors.css";
+import "./LoanAdjustments.css";
 
 const money = (v) => Number(v || 0).toLocaleString("en-KE", { minimumFractionDigits: 2 });
 
@@ -41,7 +41,7 @@ export default function LoanAdjustments() {
   });
 
   return (
-    <div className="grt">
+    <div className="adj">
       <h2>Refinance, reschedule or restructure</h2>
       <form onSubmit={submit}>
         <label>Action<select value={f.kind} onChange={set("kind")}>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchSchedule } from "./loanAccountAPI";
-import "./loan-repayment.css";
+import "./LoanScheduleView.css";
 
 const kes = (v) =>
   Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });

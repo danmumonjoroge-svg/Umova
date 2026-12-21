@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../supabaseClient";
-import "./loan-guarantors.css";
+import "./LoanGuarantors.css";
 
 const money = (v) => Number(v || 0).toLocaleString("en-KE", { minimumFractionDigits: 2 });
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -25,7 +25,7 @@ export default function LoanGuarantors() {
   }, []);
 
   const check = () => run(async () =>
-    setCapacity(ok(await supabase.rpc("guarantor_capacity", { p_member: member.trim() }))));
+    setCapacity(ok(await supabase.rpc("staff_guarantor_capacity", { p_member: member.trim() }))));
 
   const add = (e) => { e.preventDefault(); run(async () => {
     ok(await supabase.rpc("add_guarantee", { p_application_id: appId, p_guarantor: member.trim(), p_amount: Number(amount) }));

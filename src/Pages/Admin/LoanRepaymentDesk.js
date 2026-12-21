@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchArrears, previewPayment, postPayment } from "./loanPaymentAPI";
-import "./loan-payments.css";
+import "./LoanRepaymentDesk.css";
 
 const money = (v) => Number(v || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const today = () => new Date().toLocaleDateString("en-CA"); // local date, not UTC

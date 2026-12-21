@@ -3,10 +3,11 @@ import { supabase } from "../../supabaseClient";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "../../asset/logo/umovalogo.png";
-import "./loan.css";
+import "./Loan.css";
 import { savePdf } from "../../utils/saveFile";
 import { Landmark, PiggyBank, ReceiptText, TrendingUp } from "lucide-react";
 import { PageHero, Card, Collapse, SubCard, SubGrid, Pill, ProgressBar, kes } from "./MemberUI";
+import MemberLoanAccounts from "./MemberLoanAccounts";
 
 // ── Sub-Ledger Account Codes ─────────────────────────────────────────────────
 const LOAN_ACCOUNT     = 1011;
@@ -190,6 +191,8 @@ export default function Loan() {
       "Business Loan":      { rate: 4,  insRate: 2, maxDuration: 24, minMonths: 3, maxAmount: savings * multiplier,    reqSecurity: true  },
       "School Fees Loan":   { rate: 3,  insRate: 1, maxDuration: 12, minMonths: 3, maxAmount: savings * multiplier,    reqSecurity: false },
       "Asset Finance Loan": { rate: 5,  insRate: 2, maxDuration: 48, minMonths: 6, maxAmount: savings * multiplier,    reqSecurity: true  },
+      "Chama Project Loan":       { rate: 3,  insRate: 0, maxDuration: 3, minMonths: 0, maxAmount: 100000, reqSecurity: true },
+      "Business Working Capital": { rate: 10, insRate: 0, maxDuration: 3, minMonths: 0, maxAmount: 50000,  reqSecurity: true },
     };
 
     const p          = products[form.loan_type] || null;
@@ -669,6 +672,7 @@ export default function Loan() {
         duration:            Number(form.duration),
         net_income:          Number(form.net_income),
         purpose:             form.purpose,
+        chama_name:          form.loan_type === "Chama Project Loan" ? (form.chama_name || "").trim() : null,
         security_type:       form.security_type,
         security_value:      Number(form.security_value || 0),
         guarantors:          [form.guarantor_1_no, form.guarantor_2_no].filter(Boolean),
@@ -760,6 +764,8 @@ export default function Loan() {
       </div>
       <p className="mu-note" style={{ marginTop: -6 }}>The loan agreement PDF is available inside the Apply form.</p>
 
+      <MemberLoanAccounts memberNo={memberNo} />
+
       <div className="mu-grid">
         <Card icon={PiggyBank} title="Borrowing power" hint="Based on your savings">
           <SubGrid cols={2}>
@@ -806,11 +812,11 @@ export default function Loan() {
 
       {/* ── APPLY MODAL ─────────────────────────────────────────────────────── */}
       {showApply && (
-        <div className="fixed inset-0 bg-green-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 z-50">
-          <div className="w-full max-w-3xl bg-white border border-amber-200 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[94vh] sm:max-h-[92vh] overflow-y-auto overscroll-contain">
+        <div className="fixed inset-0 bg-green-950/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-3xl bg-white border border-amber-200 rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto">
 
             {/* Modal Header */}
-            <div className="sticky top-0 bg-white border-b border-amber-100 px-4 sm:px-6 py-4 rounded-t-3xl z-10">
+            <div className="sticky top-0 bg-white border-b border-amber-100 px-6 py-4 rounded-t-3xl z-10">
               <div className="flex justify-between items-start">
                 <div>
                   <h3 className="text-sm font-black text-stone-800 uppercase tracking-tight">Umova SACCO — Credit Application</h3>
@@ -821,7 +827,7 @@ export default function Loan() {
               </div>
             </div>
 
-            <div className="px-4 sm:px-6 pt-5 pb-8 sm:pb-5 space-y-5">
+            <div className="px-6 py-5 space-y-5">
 
               {/* Refinance Notice */}
               {finance.hasExistingLoan && (
@@ -848,7 +854,7 @@ export default function Loan() {
 
                 <div>
                   <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Loan Product</label>
-                  <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                  <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                     name="loan_type" value={form.loan_type} onChange={handleInputChange}>
                     <option value="">— Select Product —</option>
                     {Object.entries(finance.products).map(([name, p]) => (
@@ -861,7 +867,7 @@ export default function Loan() {
 
                 <div>
                   <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Amount (KES)</label>
-                  <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                  <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                     type="number" name="amount" placeholder="e.g. 50000" value={form.amount} onChange={handleInputChange} />
                   {prod && reqAmt > 0 && (
                     <p className="text-[10px] text-stone-400 mt-0.5">
@@ -872,20 +878,20 @@ export default function Loan() {
 
                 <div>
                   <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Duration (Months)</label>
-                  <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                  <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                     type="number" name="duration" placeholder="e.g. 12" value={form.duration} onChange={handleInputChange} />
                   {prod && <p className="text-[10px] text-stone-400 mt-0.5">Max: {prod.maxDuration} months</p>}
                 </div>
 
                 <div>
                   <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Net Monthly Income (KES)</label>
-                  <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                  <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                     type="number" name="net_income" placeholder="Verified net pay" value={form.net_income} onChange={handleInputChange} />
                 </div>
 
                 <div>
                   <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Security / Collateral Type</label>
-                  <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                  <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                     name="security_type" value={form.security_type} onChange={handleInputChange}>
                     <option value="">— Select —</option>
                     <option value="Deposits">Internal Savings (A/C 1018)</option>
@@ -898,7 +904,7 @@ export default function Loan() {
                 {form.security_type === "Guarantor" ? (
                   <div>
                     <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Primary Guarantor</label>
-                    <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                    <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                       name="guarantor_1_no" value={form.guarantor_1_no} onChange={handleInputChange}>
                       <option value="">— Select Guarantor —</option>
                       {allMembers.filter((m) => m.member_no !== memberNo).map((m) => (
@@ -909,7 +915,7 @@ export default function Loan() {
                 ) : (
                   <div>
                     <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Collateral Market Value (KES)</label>
-                    <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700 disabled:opacity-40"
+                    <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700 disabled:opacity-40"
                       type="number" name="security_value" placeholder="Appraised value"
                       value={form.security_value} onChange={handleInputChange}
                       disabled={form.security_type === "Deposits"} />
@@ -921,7 +927,7 @@ export default function Loan() {
               {form.security_type === "Guarantor" && (
                 <div>
                   <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Secondary Guarantor (Optional)</label>
-                  <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                  <select className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                     name="guarantor_2_no" value={form.guarantor_2_no} onChange={handleInputChange}>
                     <option value="">— Optional —</option>
                     {allMembers.filter((m) => m.member_no !== memberNo && m.member_no !== form.guarantor_1_no).map((m) => (
@@ -931,10 +937,18 @@ export default function Loan() {
                 </div>
               )}
 
+              {form.loan_type === "Chama Project Loan" && (
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Chama name</label>
+                  <input className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700"
+                    name="chama_name" value={form.chama_name || ""} onChange={handleInputChange} />
+                </div>
+              )}
+
               {/* Purpose */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-stone-400 tracking-wider block mb-1">Loan Purpose</label>
-                <textarea className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-3 sm:py-2.5 text-sm sm:text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
+                <textarea className="w-full bg-amber-50/60 border border-amber-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-green-700"
                   name="purpose" rows="2" placeholder="Describe the intended use of funds..."
                   value={form.purpose} onChange={handleInputChange} />
               </div>
@@ -960,7 +974,7 @@ export default function Loan() {
                       {finance.isEligible ? "✓ APPROVED" : "✗ REJECTED"}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-[11px] break-words text-stone-700">
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-[11px] text-stone-700">
                     <div>Principal: <strong>KES {reqAmt.toLocaleString()}</strong></div>
                     <div>Total Interest (reducing bal, {prod.rate}%/yr): <strong>KES {Math.round(finance.totalInterest).toLocaleString()}</strong></div>
                     <div>Insurance ({prod.insRate || 0}%): <strong>KES {Math.round(finance.insuranceFee).toLocaleString()}</strong></div>
@@ -988,8 +1002,8 @@ export default function Loan() {
                     Repayment Schedule — Reducing Balance ({finance.schedule.length} months)
                   </h4>
                   <div className="border border-amber-200 rounded-xl overflow-hidden">
-                    <div className="max-h-52 overflow-auto">
-                      <table className="w-full min-w-[520px] text-[10px] font-mono">
+                    <div className="max-h-52 overflow-y-auto">
+                      <table className="min-w-full text-[10px] font-mono">
                         <thead className="bg-green-800 text-white sticky top-0">
                           <tr>
                             {["Month","Principal","Interest","Insurance","Instalment","Balance"].map(h => (
@@ -1060,11 +1074,11 @@ export default function Loan() {
               </button>
 
               {/* Submit / Cancel */}
-              <div className="flex justify-between items-center gap-3 pt-3 border-t border-amber-100">
-                <button className="px-5 py-3 sm:py-2.5 rounded-xl font-bold text-xs bg-amber-50 text-stone-600 hover:bg-amber-100 transition cursor-pointer"
+              <div className="flex justify-between items-center pt-1 border-t border-amber-100">
+                <button className="px-5 py-2.5 rounded-xl font-bold text-xs bg-amber-50 text-stone-600 hover:bg-amber-100 transition cursor-pointer"
                   disabled={loading} onClick={() => setShowApply(false)}>Cancel</button>
                 <button
-                  className="flex-1 sm:flex-none px-7 py-3 sm:py-2.5 rounded-xl font-bold text-xs bg-green-900 text-white hover:bg-green-800 shadow-sm transition disabled:opacity-40 cursor-pointer"
+                  className="px-7 py-2.5 rounded-xl font-bold text-xs bg-green-900 text-white hover:bg-green-800 shadow-sm transition disabled:opacity-40 cursor-pointer"
                   disabled={loading || !finance.isEligible}
                   onClick={executeLoanApplication}>
                   {loading ? "Submitting…" : "✓ Submit Application"}
@@ -1078,10 +1092,10 @@ export default function Loan() {
 
       {/* ── STATEMENT MODAL ──────────────────────────────────────────────────── */}
       {showStatement && (
-        <div className="fixed inset-0 bg-green-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 z-50">
-          <div className="w-full max-w-5xl bg-white border border-amber-200 rounded-t-3xl sm:rounded-3xl shadow-2xl h-[94vh] sm:h-auto max-h-[94vh] sm:max-h-[92vh] flex flex-col">
+        <div className="fixed inset-0 bg-green-950/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-5xl bg-white border border-amber-200 rounded-3xl shadow-2xl max-h-[92vh] flex flex-col">
 
-            <div className="sticky top-0 bg-white border-b border-amber-100 px-4 sm:px-6 py-4 rounded-t-3xl flex flex-wrap justify-between items-start gap-3">
+            <div className="sticky top-0 bg-white border-b border-amber-100 px-6 py-4 rounded-t-3xl flex justify-between items-start">
               <div>
                 <h3 className="text-sm font-black text-stone-800 uppercase tracking-tight">Loan & Interest Statement</h3>
                 <p className="text-[11px] text-stone-400 font-medium mt-0.5">Accounts 1011 (Principal) · 1020 (Interest) — {member?.name || memberNo}</p>
@@ -1101,15 +1115,15 @@ export default function Loan() {
                 ["Interest Outstanding",  `KES ${finance.outstandingInterest.toLocaleString()}`, finance.outstandingInterest > 0 ? "text-amber-700" : "text-emerald-700"],
                 ["Net Amount Owed",       `KES ${Math.round(finance.totalOutstanding).toLocaleString()}`, finance.totalOutstanding > 0 ? "text-stone-800" : "text-emerald-700"],
               ].map(([label, val, cls]) => (
-                <div key={label} className="bg-white py-3 px-2 sm:px-4 min-w-0">
+                <div key={label} className="bg-white py-3 px-4">
                   <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">{label}</div>
-                  <div className={`text-[12.5px] sm:text-lg font-black font-mono break-words ${cls}`}>{val}</div>
+                  <div className={`text-lg font-black font-mono ${cls}`}>{val}</div>
                 </div>
               ))}
             </div>
 
-            <div className="overflow-auto flex-1">
-              <table className="w-full min-w-[640px] divide-y divide-amber-100 text-xs text-left">
+            <div className="overflow-y-auto flex-1">
+              <table className="min-w-full divide-y divide-amber-100 text-xs text-left">
                 <thead className="bg-amber-50 sticky top-0">
                   <tr>
                     {["Date", "Receipt No", "Description", "Type", "Amount (KES)"].map((h) => (
