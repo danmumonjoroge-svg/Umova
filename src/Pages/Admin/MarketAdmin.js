@@ -8,9 +8,12 @@ import './MarketAdmin.css';
 
 const KIND = { NOT_RECEIVED: 'Not received', WRONG_ITEM: 'Wrong item', DAMAGED: 'Damaged or spoilt', WRONG_PRICE: 'Wrong price', SELLER_CONDUCT: 'Shop behaviour', TRANSPORTER: 'Transporter', OTHER: 'Other' };
 
+// Shop verification and Problems have no database functions yet. Set to true once they exist.
+const READY = { ids: true, shops: false, problems: false };
+
 async function call(fn, args) {
   const { data, error } = await supabase.rpc(fn, args || {});
-  if (error) throw Object.assign(new Error(error.code === '42501' ? 'Platform owners only.' : error.message), { code: error.code });
+  if (error) throw Object.assign(new Error(error.code === '42501' ? `Not allowed: ${error.message}` : error.message), { code: error.code });
   return data;
 }
 
@@ -37,7 +40,7 @@ function Ids({ onChanged }) {
   return (<div>
     <label>Show <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="ID status">{['PENDING', 'VERIFIED', 'REJECTED'].map((s) => <option key={s}>{s}</option>)}</select></label>
     {st.err && <p role="alert">{st.err}</p>}{msg && <p role="alert">{msg}</p>}
-    {st.items && st.items.length === 0 && <p>Nothing here.</p>}
+    {!st.err && st.items && st.items.length === 0 && <p>Nothing here.</p>}
     {(st.items || []).map((it) => (
       <div className="mka-box" key={it.user_id} data-id-row={it.user_id}>
         <p><b>{it.full_name}</b> · ID {it.id_number} · {it.phone}</p>
@@ -58,7 +61,7 @@ function Shops({ onChanged }) {
   return (<div>
     <label>Show <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Shop status">{['PENDING', 'VERIFIED', 'REJECTED', 'SUSPENDED'].map((s) => <option key={s}>{s}</option>)}</select></label>
     {st.err && <p role="alert">{st.err}</p>}{msg && <p role="alert">{msg}</p>}
-    {st.items && st.items.length === 0 && <p>Nothing here.</p>}
+    {!st.err && st.items && st.items.length === 0 && <p>Nothing here.</p>}
     {(st.items || []).map((it) => (
       <div className="mka-box" key={it.tenant_id} data-shop-row={it.tenant_id}>
         <p><b>{it.shop}</b> · {[it.town, it.county].filter(Boolean).join(', ')}</p>
@@ -78,7 +81,7 @@ function Problems({ onChanged }) {
   return (<div>
     <label>Show <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Problem status">{['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'].map((s) => <option key={s}>{s}</option>)}</select></label>
     {st.err && <p role="alert">{st.err}</p>}{msg && <p role="alert">{msg}</p>}
-    {st.items && st.items.length === 0 && <p>Nothing here.</p>}
+    {!st.err && st.items && st.items.length === 0 && <p>Nothing here.</p>}
     {(st.items || []).map((it) => (
       <div className="mka-box" key={it.id} data-problem-row={it.id}>
         <p><b>{it.order_ref}</b> · {it.shop} · {KIND[it.kind] || it.kind}</p>
@@ -94,7 +97,7 @@ export default function MarketAdminPage() {
   const [tab, setTab] = useState('ids'), [c, setC] = useState(null), [err, setErr] = useState('');
   const counts = useCallback(() => call('market_admin_counts').then((d) => { setC(d); setErr(''); }, (e) => setErr(e.message)), []);
   useEffect(() => { counts(); }, [counts]);
-  const tabs = [['ids', 'Shopper IDs', c?.ids_pending], ['shops', 'Shop verification', c?.sellers_pending], ['problems', 'Problems', c?.complaints_open]];
+  const tabs = [['ids', 'Shopper IDs', c?.ids_pending], ['shops', 'Shop verification', c?.sellers_pending], ['problems', 'Problems', c?.complaints_open]].filter(([k]) => READY[k]);
   return (
     <div className="mka">
       <h1>Umova Market: staff desk</h1>
