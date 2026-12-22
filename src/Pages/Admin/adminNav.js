@@ -2,7 +2,7 @@ import {
   Home, Users, CreditCard, FileText, BarChart3, Settings as SettingsIcon,
   DollarSign, BookOpen, TrendingUp, Activity, Store, Building2, ClipboardList,
   Lock, Package, Wallet, Landmark, MoreHorizontal, GraduationCap, LifeBuoy,
-  MessageSquare, Camera,
+  MessageSquare, Camera, Link2, ShieldCheck, Scale, CalendarClock, UserCheck,
 } from "lucide-react";
 
 // Single source of truth for Admin navigation. Every `to` is an existing
@@ -27,13 +27,19 @@ export const NAV = [
   {
     key: "loans", label: "Loans", icon: CreditCard, blurb: "From application to repayment",
     children: [
-      { label: "Loan Portfolio", to: "loans", icon: BarChart3, desc: "All loans at a glance" },
+      { label: "Loan Portfolio", to: "loan-portfolio", icon: BarChart3, desc: "Loan book, PAR, products, downloads" },
+      { label: "Ledger Loans", to: "loans", icon: BarChart3, desc: "Older ledger-based loan view" },
       { label: "Applications", to: "loan-application", icon: FileText, desc: "New and pending requests" },
+      { label: "Assessment", to: "loan-assessment", icon: Scale, desc: "Cashflow, ERP figures, limits" },
+      { label: "Guarantors", to: "loan-guarantors", icon: UserCheck, desc: "Cover, pledges and security" },
       { label: "Approval", to: "loan-approval", icon: ClipboardList, desc: "Review and decide" },
       { label: "Disbursement", to: "loan-disbursement", icon: DollarSign, desc: "Release approved loans" },
-      { label: "Repayments", to: "loan-repayments", icon: Wallet, desc: "Record loan payments" },
+      { label: "Repayment Desk", to: "loan-repayment-desk", icon: Wallet, desc: "Receive and allocate payments" },
+      { label: "Repayments (older loans)", to: "loan-repayments", icon: Wallet, desc: "Loans with no schedule" },
       { label: "Loan Schedule", to: "loan-schedule", icon: BookOpen, desc: "Instalments and dates" },
+      { label: "Schedule View", to: "loan-schedule-view", icon: CalendarClock, desc: "One loan: schedule, arrears, cover" },
       { label: "Penalties", to: "loan-penalties", icon: Activity, desc: "Arrears and charges" },
+      { label: "Adjustments", to: "loan-adjustments", icon: Activity, desc: "Refinance, restructure, reschedule", approverOnly: true },
     ],
   },
   {
@@ -74,6 +80,13 @@ export const NAV = [
       { label: "Goods Receiving", to: "pos/goods-receiving", icon: ClipboardList, desc: "Receive new stock" },
     ],
   },
+  {
+    key: "erplinks", label: "ERP & Market", icon: Link2, approverOnly: true, blurb: "Connect My Business and Chama customers to Umova Finance; Umova Market staff desk",
+    children: [
+      { label: "Umova Finance Connections", to: "umova-links", icon: Link2, desc: "Connect a customer to a Finance member", approverOnly: true },
+      { label: "Umova Market Staff Desk", to: "market-admin", icon: ShieldCheck, desc: "Shopper IDs, shop verification, problems", approverOnly: true },
+    ],
+  },
   { key: "chama", label: "Chama", icon: Landmark, to: "chama", approverOnly: true, desc: "Chama oversight" },
   {
     key: "elimu", label: "Elimu", icon: GraduationCap, approverOnly: true, elimuOwnerOnly: true, blurb: "Schools, licences, payments and support",
@@ -89,7 +102,7 @@ export const NAV = [
 ];
 
 // What the "More" tab lists.
-export const MORE_KEYS = ["members", "accounting", "reports", "pos", "chama", "elimu", "settings"];
+export const MORE_KEYS = ["members", "accounting", "reports", "pos", "erplinks", "chama", "elimu", "settings"];
 
 export const MORE_MODULE = { key: "more", label: "More", icon: MoreHorizontal };
 
