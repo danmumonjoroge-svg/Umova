@@ -61,6 +61,7 @@ import AdminLoanScheduleView  from "./Pages/Admin/LoanScheduleView";
 import AdminLoanPortfolio     from "./Pages/Admin/LoanPortfolio";
 import AdminLoanAssessment    from "./Pages/Admin/LoanAssessment";
 import AdminInterestDashboard from "./Pages/Admin/InterestDashboard";
+import AdminInterestOnDeposits from "./Pages/Admin/InterestOnDeposits";
 import AdminTrialBalance      from "./Pages/Admin/TrialBalance";
 import AdminIncomeStatement   from "./Pages/Admin/IncomeStatement";
 import AdminBalanceSheet      from "./Pages/Admin/BalanceSheet";
@@ -413,6 +414,7 @@ function App() {
               from others, and ApproverOnly blocks direct URL access) */}
           <Route element={<ApproverOnly />}>
             <Route path="loan-adjustments" element={<AdminLoanAdjustments />} />
+            <Route path="interest-on-deposits" element={<AdminInterestOnDeposits />} />
             <Route path="pos-admin" element={<AdminPOSHub />} />
             <Route path="pos-tenants" element={<AdminPOSTenants />} />
             <Route path="pos-requests" element={<AdminPOSRequests />} />

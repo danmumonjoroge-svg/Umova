@@ -1,6 +1,6 @@
 // src/components/Dashboard/Savings.js
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useOutletContext } from "react-router-dom";
 import { supabase } from "../../supabaseClient";
 import { Wallet, DownloadCloud } from "lucide-react";
@@ -8,6 +8,18 @@ import { PageHero, Card, SearchBar, StatementList, PageLoading, PageNotice, kes 
 import { saveText } from "../../utils/saveFile";
 
 const SAVINGS_ACCOUNT = 1018;
+const PAGE_SIZE = 1000;
+
+// Interest posted by interest_post, or the reversal of such a posting.
+const isInterestEntry = (tx) =>
+  tx.transaction_type === "member_interest" || String(tx.reference_no || "").startsWith("REV-INT-");
+
+// Quote every text value, and stop spreadsheets reading it as a formula.
+const csvCell = (value) => {
+  let text = String(value ?? "");
+  if (typeof value !== "number" && /^[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
 
 export default function Savings({ memberNo: propMemberNo }) {
   // Pull the reactive context data passed down from DashboardMain's <Outlet />
@@ -18,6 +30,8 @@ export default function Savings({ memberNo: propMemberNo }) {
   const [loading, setLoading] = useState(true);
   const [showStatement, setShowStatement] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const latestRequest = useRef(0);
 
   // ==========================================
   // RESOLVE AUTHENTICATED IDENTITY PIPELINE
@@ -33,8 +47,12 @@ export default function Savings({ memberNo: propMemberNo }) {
     } else {
       const stored = localStorage.getItem("member") || localStorage.getItem("user");
       if (stored) {
-        const parsed = JSON.parse(stored);
-        setMemberNo(parsed?.member_no || parsed?.memberNo || parsed?.profile?.member_no);
+        try {
+          const parsed = JSON.parse(stored);
+          setMemberNo(parsed?.member_no || parsed?.memberNo || parsed?.profile?.member_no);
+        } catch {
+          setMemberNo(null);
+        }
       }
     }
   }, [propMemberNo, routerContext.memberNo]);
@@ -44,35 +62,43 @@ export default function Savings({ memberNo: propMemberNo }) {
   // ==========================================
   const loadSavingsLedger = async (targetMember) => {
     if (!targetMember) return;
+    const request = ++latestRequest.current;
     try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from("general_ledger")
-        .select("*")
-        .eq("member_no", targetMember)
-        .order("date", { ascending: true });
+      // Read in pages: one request returns a limited number of rows.
+      const all = [];
+      for (;;) {
+        const { data, error } = await supabase
+          .from("general_ledger")
+          .select("*")
+          .eq("member_no", targetMember)
+          .or(`debit_account_id.eq.${SAVINGS_ACCOUNT},credit_account_id.eq.${SAVINGS_ACCOUNT}`)
+          .order("date", { ascending: true })
+          .order("cod", { ascending: true })
+          .range(all.length, all.length + PAGE_SIZE - 1);
 
-      if (error) throw error;
+        if (error) throw error;
+        if (!data?.length) break;
+        all.push(...data);
+      }
 
-      // Strict account filtering parsing transactions targeting Code 1018
-      const savingsTx = (data || []).filter((tx) => {
-        const d = Number(tx.debit_account_id); 
-        const c = Number(tx.credit_account_id);
-        const targetId = Number(tx.id);
-        return d === SAVINGS_ACCOUNT || c === SAVINGS_ACCOUNT || targetId === SAVINGS_ACCOUNT;
-      });
-
-      setRows(savingsTx);
+      if (request !== latestRequest.current) return; // a newer load has started
+      setRows(all);
+      setLoadError("");
     } catch (err) {
       console.error("[SAVINGS_LEDGER_ERROR]:", err.message);
+      if (request === latestRequest.current) setLoadError(err.message || "Unknown error");
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     if (!memberNo) return;
 
+    // Clear the previous member's figures. Later realtime reloads stay silent.
+    setRows([]);
+    setLoadError("");
+    setLoading(true);
     loadSavingsLedger(memberNo);
 
     // Initialize duplex real-time sync channel focused on this member's modifications
@@ -97,6 +123,7 @@ export default function Savings({ memberNo: propMemberNo }) {
     let runningBalance = 0;
     let totalDeposits = 0;
     let totalWithdrawals = 0;
+    let totalInterest = 0;
 
     const transformed = rows.map((tx) => {
       const amount = Number(tx.amount || 0);
@@ -111,8 +138,12 @@ export default function Savings({ memberNo: propMemberNo }) {
         totalWithdrawals += amount;
       }
 
+      const isInterest = isInterestEntry(tx);
+      if (isInterest) totalInterest += isDeposit ? amount : -amount;
+
       return {
         ...tx,
+        isInterest,
         isDeposit,
         isWithdrawal,
         currentAmount: amount,
@@ -121,10 +152,11 @@ export default function Savings({ memberNo: propMemberNo }) {
     });
 
     // Reactive filtering string evaluations (Receipts, Methods, Descriptions)
-    const filtered = transformed.filter(tx => 
-      tx.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      tx.receipt_no?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      tx.mode?.toLowerCase().includes(searchTerm.toLowerCase())
+    const term = searchTerm.trim().toLowerCase();
+    const filtered = transformed.filter(
+      (tx) =>
+        !term ||
+        [tx.description, tx.receipt_no, tx.mode].some((v) => String(v || "").toLowerCase().includes(term))
     );
 
     return {
@@ -132,6 +164,7 @@ export default function Savings({ memberNo: propMemberNo }) {
       totals: {
         deposits: totalDeposits,
         withdrawals: totalWithdrawals,
+        interest: totalInterest,
         balance: runningBalance
       }
     };
@@ -140,18 +173,18 @@ export default function Savings({ memberNo: propMemberNo }) {
   // Client-Side CSV Ledger Generator
   const exportToCSV = () => {
     if (!processedStatement.statementRows.length) return;
-    const headers = ["Date", "Receipt No", "Description", "Mode", "Type", "Amount", "Running Balance\n"];
+    const headers = ["Date", "Receipt No", "Description", "Mode", "Type", "Amount", "Running Balance"];
     const csvContent = processedStatement.statementRows.map(tx => [
       tx.date,
       tx.receipt_no || "N/A",
       tx.description || "Savings Ledger Action",
       tx.mode || "System",
-      tx.isDeposit ? "CREDIT" : "DEBIT",
+      tx.isInterest ? "INTEREST" : tx.isDeposit ? "CREDIT" : "DEBIT",
       tx.currentAmount,
       tx.computedBalance
-    ].join(",")).join("\n");
+    ].map(csvCell).join(",")).join("\n");
 
-    saveText(headers.join(",") + csvContent, `Savings_Statement_${memberNo}.csv`)
+    saveText(`${headers.join(",")}\n${csvContent}`, `Savings_Statement_${memberNo}.csv`)
       .catch((e) => alert(e?.message || "Could not prepare the file."));
   };
 
@@ -162,6 +195,17 @@ export default function Savings({ memberNo: propMemberNo }) {
 
   if (loading) return <PageLoading text="Loading your savings…" />;
 
+  const retry = (
+    <button type="button" className="mu-btn mu-btn--soft" onClick={() => loadSavingsLedger(memberNo)}>
+      Try again
+    </button>
+  );
+
+  // Never show a zero balance just because the load failed.
+  if (loadError && !rows.length) {
+    return <PageNotice tone="bad" title="Could not load your savings">Please check your connection. {retry}</PageNotice>;
+  }
+
   const { statementRows, totals } = processedStatement;
 
   // Same rows as before, newest first for reading; each row keeps the running balance computed chronologically above.
@@ -169,7 +213,7 @@ export default function Savings({ memberNo: propMemberNo }) {
     id: tx.cod || `${tx.date}-${i}`,
     date: tx.date,
     ref: tx.receipt_no,
-    desc: tx.description || "Savings transaction",
+    desc: tx.description || (tx.isInterest ? "Interest on deposits" : "Savings transaction"),
     mode: tx.mode,
     amount: tx.currentAmount,
     isIn: tx.isDeposit,
@@ -178,12 +222,16 @@ export default function Savings({ memberNo: propMemberNo }) {
 
   return (
     <div className="mu">
+      {loadError && (
+        <PageNotice tone="bad" title="Figures may be out of date">The latest update failed. {retry}</PageNotice>
+      )}
       <PageHero
         label="Your savings"
         amount={kes(totals.balance)}
         subs={[
           { label: "Money in", value: kes(totals.deposits) },
           { label: "Money out", value: kes(totals.withdrawals) },
+          ...(totals.interest ? [{ label: "Interest after tax (in money in)", value: kes(totals.interest) }] : []),
         ]}
       />
 

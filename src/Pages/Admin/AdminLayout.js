@@ -6,7 +6,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../Context/AuthContext";
 import { supabase } from "../../supabaseClient";
 import {
-  Home, Bell, Search, LogOut, ChevronDown, ChevronLeft, MoreHorizontal,
+  Home, Bell, Search, LogOut, ChevronDown, ChevronLeft, MoreHorizontal, Percent,
 } from "lucide-react";
 import {
   APPROVER_ROLES, MORE_KEYS, MORE_MODULE, adminPath, hubPath,
@@ -24,6 +24,8 @@ import useElimuOwner from "./useElimuOwner";
 // All CSS classes are prefixed "um-" because other Admin stylesheets are
 // global and already define .avatar, .badge, .card, .header, etc.
 // ─────────────────────────────────────────────────────────────────────────
+
+const INTEREST_PATH = "/admin/interest-on-deposits";
 
 const useOnline = () => {
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
@@ -89,6 +91,7 @@ export default function AdminLayout() {
   // Title + back target for the top bar.
   const { title, backTo } = useMemo(() => {
     if (isDashboard) return { title: "Dashboard", backTo: null };
+    if (path === INTEREST_PATH) return { title: "Interest on Deposits", backTo: "/admin/dashboard" };
     if (path === hubPath("more")) return { title: "More", backTo: null };
     if (isHub) {
       const m = activeModule;
@@ -121,8 +124,11 @@ export default function AdminLayout() {
         out.push({ label: n.label, group: "", to: adminPath(n.to) });
       }
     });
+    if (isApprover && "interest on deposits".includes(q)) {
+      out.unshift({ label: "Interest on Deposits", group: "", to: INTEREST_PATH });
+    }
     return out.slice(0, 8);
-  }, [search, nav]);
+  }, [search, nav, isApprover]);
 
   const displayName = profile?.name || "Admin";
   const initials = displayName.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
@@ -184,6 +190,12 @@ export default function AdminLayout() {
               </div>
             );
           })}
+          {isApprover && (
+            <Link to={INTEREST_PATH} title="Interest on Deposits"
+              className={`um-item ${path === INTEREST_PATH ? "active" : ""}`}>
+              <Percent size={20} /><span className="um-item-label">Interest on Deposits</span>
+            </Link>
+          )}
         </nav>
 
         <div className="um-profile">
@@ -242,7 +254,7 @@ export default function AdminLayout() {
                       <div className="um-bell-empty">You're all caught up</div>
                     ) : (
                       alerts.map((a) => (
-                        <button key={a.id} type="button" className="um-bell-item" onClick={() => navigate(a.to)}>{a.text}</button>
+                        <button key={a.id} type="button" className="um-bell-item" onClick={() => { setShowBell(false); navigate(a.to); }}>{a.text}</button>
                       ))
                     )}
                   </div>
