@@ -2,7 +2,7 @@ import {
   Home, Users, CreditCard, FileText, BarChart3, Settings as SettingsIcon,
   DollarSign, BookOpen, TrendingUp, Activity, Store, Building2, ClipboardList,
   Lock, Package, Wallet, Landmark, MoreHorizontal, GraduationCap, LifeBuoy,
-  MessageSquare, Camera, Link2, ShieldCheck, Scale, CalendarClock, UserCheck,
+  MessageSquare, Camera, Link2, ShieldCheck, Scale, CalendarClock, UserCheck, Percent,
 } from "lucide-react";
 
 // Single source of truth for Admin navigation. Every `to` is an existing
@@ -17,6 +17,7 @@ export const NAV = [
     key: "money", label: "Money", icon: Wallet, blurb: "Receive, pay out and manage cash",
     children: [
       { label: "Payments", to: "payments", icon: DollarSign, desc: "Receive member payments" },
+      { label: "Interest on Deposits", to: "interest-on-deposits", icon: Percent, desc: "Calculate, review and post interest", approverOnly: true },
       { label: "Withdrawals", to: "withdrawal", icon: CreditCard, desc: "Pay out member funds" },
       { label: "Cash & Bank", to: "cash-bank", icon: Building2, desc: "Balances and transfers" },
       { label: "Accounts Payable", to: "accounts-payable", icon: ClipboardList, desc: "Bills you owe" },

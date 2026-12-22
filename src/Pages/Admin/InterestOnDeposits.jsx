@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../supabaseClient";
 import { saveText } from "../../utils/saveFile";
+import { Page, SectionCard } from "./AdminUI";
+import { Field } from "./AdminForm";
 
 const money = (n) =>
   Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const year = new Date().getFullYear();
-const box = "p-2 border rounded";
-const primary = "bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50";
+const plain = "ua-btn ua-btn-secondary";
+const primary = "ua-btn ua-btn-primary";
 
 export default function InterestOnDeposits() {
   const [form, setForm] = useState({ from: `${year}-01-01`, to: `${year}-12-31`, rate: "", tax: "" });
@@ -119,26 +121,29 @@ export default function InterestOnDeposits() {
   const shown = lines.filter((l) =>
     `${l.member_no} ${l.member_name || ""}`.toLowerCase().includes(search.toLowerCase()));
   const input = (key, label, type) => (
-    <label className="text-sm">{label}
-      <input type={type} step="0.01" className={`${box} block w-full`} value={form[key]}
+    <Field label={label}>
+      <input type={type} step="0.01" value={form[key]}
         onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
-    </label>
+    </Field>
   );
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="bg-white p-4 rounded-xl shadow grid gap-3 md:grid-cols-5 items-end">
+    <Page intro="Generate a draft, check it, then post. Nothing reaches member accounts until you post.">
+      <SectionCard title="New calculation">
+      <div className="grid gap-3 md:grid-cols-5 items-end">
         {input("from", "Start date", "date")}
         {input("to", "End date", "date")}
         {input("rate", "Annual interest %", "number")}
         {input("tax", "Withholding tax %", "number")}
         <button className={primary} disabled={busy} onClick={generate}>Generate draft</button>
       </div>
+      </SectionCard>
 
       {message && <p role="status" className="p-3 rounded bg-yellow-50">{message}</p>}
 
-      <label className="block text-sm">History
-        <select className={`${box} block w-full`} value={batch?.id || ""} disabled={busy}
+      <SectionCard title="History">
+      <label className="ua-field">
+        <select aria-label="Past calculations" value={batch?.id || ""} disabled={busy}
           onChange={(e) => { const b = batches.find((x) => x.id === e.target.value); if (b) run(() => open(b)); }}>
           <option value="">Choose a calculation</option>
           {batches.map((b) => (
@@ -148,24 +153,26 @@ export default function InterestOnDeposits() {
           ))}
         </select>
       </label>
+      </SectionCard>
 
       {batch && (
-        <div className="bg-white p-4 rounded-xl shadow space-y-3">
+        <SectionCard title="Schedule">
+        <div className="space-y-3">
           <p className="font-semibold">
             {batch.status.toUpperCase()}: {included.length} members, gross {money(total("gross"))},
             tax {money(total("tax"))} ({batch.tax_rate}%), net {money(total("net"))}
           </p>
           <div className="flex flex-wrap gap-3 items-center">
-            <input className={box} placeholder="Search member" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <span className="ua-field"><input aria-label="Search member" placeholder="Search member" value={search} onChange={(e) => setSearch(e.target.value)} /></span>
             <label className="text-sm">
               <input type="checkbox" checked={showAverage} onChange={(e) => setShowAverage(e.target.checked)} /> Average balance
             </label>
-            <button className={box} onClick={exportCsv}>Export CSV</button>
+            <button className={plain} onClick={exportCsv}>Export CSV</button>
             {draft && <button className={primary} disabled={busy || !included.length} onClick={post}>Post interest</button>}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-200">
+            <table className="ua-table w-full">
+              <thead>
                 <tr>
                   <th className="p-2 text-left">Member</th>
                   {showAverage && <th className="p-2 text-right">Average balance</th>}
@@ -189,8 +196,8 @@ export default function InterestOnDeposits() {
                     <td className="p-2 whitespace-nowrap">
                       {draft && (
                         <>
-                          <button className="border px-2 rounded mr-2" disabled={busy} onClick={() => adjust(l, null)}>Edit</button>
-                          <button className="border px-2 rounded" disabled={busy} onClick={() => adjust(l, !l.excluded)}>
+                          <button className={`${plain} mr-2`} disabled={busy} onClick={() => adjust(l, null)}>Edit</button>
+                          <button className={plain} disabled={busy} onClick={() => adjust(l, !l.excluded)}>
                             {l.excluded ? "Reinstate" : "Exclude"}
                           </button>
                         </>
@@ -202,7 +209,8 @@ export default function InterestOnDeposits() {
             </table>
           </div>
         </div>
+        </SectionCard>
       )}
-    </div>
+    </Page>
   );
 }
