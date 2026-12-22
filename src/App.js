@@ -81,6 +81,10 @@ import AdminPOSHub            from "./Pages/Admin/POSAdminDashboard";
 import AdminPOSTenants        from "./Pages/Admin/POSTenants";
 import AdminPOSRequests       from "./Pages/Admin/POSRegistrationRequests";
 import AdminChama             from "./Pages/Admin/ChamaAdminDashboard";
+// Umova Finance connections: staff connect a My Business or Chama customer to its Finance member account (phase67).
+import AdminUmovaLinks         from "./Pages/Admin/UmovaLinks";
+// Umova Market staff desk: shopper ID review, shop verification, shopper problems (SQL 0020).
+import AdminMarketAdmin        from "./Pages/Admin/MarketAdmin";
 // Elimu management (owner console): clients, licences, payments and support messages. Owner-only inside the pages (elimu_platform_owners).
 import AdminElimu              from "./Pages/Admin/ElimuAdminDashboard";
 import AdminElimuSchools       from "./Pages/Admin/ElimuSchools";
@@ -412,6 +416,8 @@ function App() {
             <Route path="pos-admin" element={<AdminPOSHub />} />
             <Route path="pos-tenants" element={<AdminPOSTenants />} />
             <Route path="pos-requests" element={<AdminPOSRequests />} />
+            <Route path="umova-links" element={<AdminUmovaLinks />} />
+            <Route path="market-admin" element={<AdminMarketAdmin />} />
             <Route path="chama" element={<AdminChama />} />
             <Route path="elimu" element={<AdminElimu />} />
             <Route path="elimu/schools" element={<AdminElimuSchools />} />

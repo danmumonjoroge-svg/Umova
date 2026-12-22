@@ -1,0 +1,14 @@
+/* Scoped to .mka. Same tokens as UmovaLinks.css, with fallbacks. */
+.mka { min-height: 100vh; padding: 24px; max-width: 960px; margin: 0 auto; background: var(--bg-base, #0b0f17); color: var(--text-primary, #e6eaf0); }
+.mka * { box-sizing: border-box; }
+.mka h1 { margin: 0 0 8px; font-size: 20px; }
+.mka-dim { color: var(--text-secondary, #8b96a8); font-size: 12.5px; }
+.mka-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.mka-box { border: 1px solid var(--hairline, #26303f); border-radius: 10px; padding: 12px; margin: 10px 0; background: rgba(255,255,255,.02); }
+.mka-btn { padding: 8px 14px; min-height: 40px; border: 1px solid var(--hairline, #26303f); border-radius: var(--radius-sm, 6px); background: transparent; color: var(--text-primary, #e6eaf0); font-weight: 600; cursor: pointer; }
+.mka-btn.main { background: var(--accent, #5b8def); color: #0b0f17; border-color: transparent; }
+.mka-in { width: 100%; padding: 8px; background: var(--bg-input, #0f1420); color: var(--text-primary, #e6eaf0); border: 1px solid var(--hairline, #26303f); border-radius: var(--radius-sm, 6px); }
+.mka-gap { margin-top: 8px; }
+.mka-img { max-width: 100%; max-height: 320px; border-radius: 8px; }
+.mka [role="alert"] { background: #4a2323; color: #ffc2bc; padding: 8px 12px; border-radius: 6px; }
+.mka select { padding: 6px; background: var(--bg-input, #0f1420); color: inherit; border: 1px solid var(--hairline, #26303f); border-radius: 6px; }

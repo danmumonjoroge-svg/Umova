@@ -1,0 +1,74 @@
+// src/Pages/Admin/financeHelpers.js
+// Pure helpers for the Finance page (no React, no network). Tests: node --test tests/finance_helpers.test.mjs
+
+export const ACCOUNT_TYPES = {
+  SAVINGS: 'Savings', FIXED_DEPOSIT: 'Fixed deposit', MONEY_MARKET: 'Money market fund',
+  SHARES: 'SACCO shares or deposits', OTHER: 'Other',
+};
+
+/** Plain words for an error from the Finance functions. */
+export function mapFinanceError(err) {
+  const msg = String(err?.message || '');
+  const code = String(err?.code || '');
+  if (/failed to fetch|network|load failed|offline/i.test(msg)) return 'No internet. Nothing was changed. Finance needs a connection.';
+  if (/not signed in as a business owner/i.test(msg)) return 'Umova Finance is for the business owner. Ask the owner to open this page.';
+  if (code === '42501' || /only the business owner/i.test(msg)) return 'Only the business owner can do that.';
+  if (/already exists/i.test(msg)) return 'A link request already exists for this business.';
+  if (/no active umova finance link/i.test(msg)) return 'This business is not linked to Umova Finance yet.';
+  if (/loan not found/i.test(msg)) return 'That loan was not found.';
+  if (/older than the current balance/i.test(msg)) return 'That date is older than the balance already saved. Pick today or a later date.';
+  if (/check constraint|violates|invalid input/i.test(msg)) return 'Some of the numbers are not valid. Check them and try again.';
+  return msg || 'Something went wrong. Try again.';
+}
+
+/** What to show for the link between this business and Umova Finance. link = result of umova_my_link(). */
+export function linkView(link) {
+  switch (link?.status) {
+    case 'active': return { kind: 'active', tone: 'good', label: 'Connected', text: '' };
+    case 'pending': return { kind: 'pending', tone: 'warn', label: 'Waiting', text: 'Umova is checking your request. You will see your loans here once it is confirmed.' };
+    case 'suspended': return { kind: 'suspended', tone: 'bad', label: 'Paused', text: 'Your Umova Finance connection is paused. Contact Umova Finance.' };
+    case 'none': return { kind: 'none', tone: 'neutral', label: 'Not connected', text: '' };
+    default: return { kind: 'unknown', tone: 'neutral', label: '', text: '' };
+  }
+}
+
+/** Pill for one Umova loan (a row of fin_my_loans). */
+export function umovaLoanPill(loan) {
+  const s = String(loan?.status || '').toLowerCase();
+  if (s === 'active') return Number(loan.arrears_days) > 0 ? { tone: 'bad', label: 'In arrears' } : { tone: 'good', label: 'On track' };
+  if (s === 'completed' || s === 'closed') return { tone: 'good', label: 'Paid off' };
+  const label = s ? s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '';
+  return { tone: 'neutral', label };
+}
+
+/** Header numbers for the Umova tab. */
+export function umovaTotals(loans) {
+  const live = (loans || []).filter((l) => String(l.status).toLowerCase() === 'active');
+  const owed = live.reduce((a, l) => a + (Number(l.outstanding_balance) || 0), 0);
+  const withDue = live.filter((l) => l.next_due_date).sort((a, b) => String(a.next_due_date).localeCompare(String(b.next_due_date)));
+  const next = withDue[0] ? { date: String(withDue[0].next_due_date).slice(0, 10), amount: Number(withDue[0].next_due_amount) || 0, loanId: withDue[0].loan_id } : null;
+  return { owed: Math.round(owed * 100) / 100, next, inArrears: live.filter((l) => Number(l.arrears_days) > 0).length, count: live.length };
+}
+
+/** Returns an error sentence, or '' when the deposit form is fine. */
+export function validateDeposit(f) {
+  if (!String(f.institution_name || '').trim()) return 'Enter the name of the bank or SACCO.';
+  const bal = Number(f.balance);
+  if (f.balance === '' || f.balance == null || !Number.isFinite(bal) || bal < 0) return 'Enter the balance (zero or more).';
+  if (f.interest_rate !== '' && f.interest_rate != null && (!Number.isFinite(Number(f.interest_rate)) || Number(f.interest_rate) < 0)) return 'The interest rate must be zero or more.';
+  return '';
+}
+
+export function depositPayload(f, businessId) {
+  return {
+    business_id: businessId,
+    institution_name: String(f.institution_name).trim(),
+    account_type: f.account_type || 'SAVINGS',
+    account_ref: f.account_ref?.trim() || null,
+    balance: Number(f.balance),
+    balance_as_of: f.balance_as_of || null,
+    interest_rate: f.interest_rate === '' || f.interest_rate == null ? null : Number(f.interest_rate),
+    interest_info: f.interest_info?.trim() || null,
+    notes: f.notes?.trim() || null,
+  };
+}
