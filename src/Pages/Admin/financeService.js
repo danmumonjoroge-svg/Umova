@@ -21,6 +21,11 @@ export const financeService = {
   payments: (loanId) => rpc('fin_loan_payments', { p_loan_id: loanId }),
   applications: () => rpc('fin_my_applications'),
 
+  // ---- Apply from here (phase69). Records the request only; Umova staff assess and decide as for any application.
+  applyOptions: () => rpc('fin_apply_options'),
+  applyLoan: (a) => rpc('fin_apply_loan', a),
+  myErpApplications: () => rpc('fin_my_erp_applications'),
+
   // ---- Other institutions (recorded by the owner for monitoring; Umova does not hold these)
   position: (businessId) => rpc('external_position', { p_business_id: businessId || null }),
   async deposits(businessId) {

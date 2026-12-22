@@ -72,3 +72,24 @@ export function depositPayload(f, businessId) {
     notes: f.notes?.trim() || null,
   };
 }
+
+/** Returns an error sentence, or '' when the loan application form is fine. opt = one item from fin_apply_options(). */
+export function validateApplication(f, opt) {
+  if (!opt) return 'This loan is not available right now.';
+  const amt = Number(f.amount);
+  if (f.amount === '' || f.amount == null || !Number.isFinite(amt) || amt <= 0) return 'Enter the amount you want to borrow.';
+  if (Math.round(amt * 100) !== amt * 100 && Math.abs(Math.round(amt * 100) - amt * 100) > 1e-6) return 'Use at most two decimals.';
+  if (opt.min_amount != null && amt < Number(opt.min_amount)) return `The least you can ask for is ${Number(opt.min_amount).toLocaleString()}.`;
+  const cap = Math.min(Number(opt.max_amount ?? Infinity), Number(opt.room ?? Infinity));
+  if (amt > cap) return `You can ask for at most ${cap.toLocaleString()} right now.`;
+  const m = Number(f.months);
+  if (!Number.isInteger(m) || m < 1 || m > Number(opt.max_months || 1)) return `Repayment must be between 1 and ${opt.max_months} months.`;
+  const why = String(f.purpose || '').trim();
+  if (why.length < 5) return 'Say what the money is for (at least 5 letters).';
+  if (why.length > 300) return 'Keep the reason under 300 letters.';
+  return '';
+}
+
+export function applicationArgs(f, opt) {
+  return { p_loan_type: opt.loan_type, p_amount: Number(f.amount), p_months: Number(f.months), p_purpose: String(f.purpose).trim() };
+}

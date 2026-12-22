@@ -1,7 +1,7 @@
 // Run: node --test tests/finance_helpers.test.mjs   (from src/Pages/Admin)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapFinanceError, linkView, umovaLoanPill, umovaTotals, validateDeposit, depositPayload } from './financeHelpers.js';
+import { mapFinanceError, linkView, umovaLoanPill, umovaTotals, validateDeposit, depositPayload, validateApplication, applicationArgs } from './financeHelpers.js';
 
 test('errors are turned into plain words', () => {
   assert.match(mapFinanceError({ message: 'Failed to fetch' }), /No internet/);
@@ -57,4 +57,20 @@ test('deposit payload is trimmed and typed', () => {
   const p = depositPayload({ institution_name: ' Co-op ', account_type: '', balance: '1500.5', interest_rate: '8', account_ref: ' ', balance_as_of: '2026-12-22' }, 'b1');
   assert.deepEqual(p, { business_id: 'b1', institution_name: 'Co-op', account_type: 'SAVINGS', account_ref: null, balance: 1500.5, balance_as_of: '2026-12-22', interest_rate: 8, interest_info: null, notes: null });
   assert.equal(depositPayload({ institution_name: 'X', balance: 0, interest_rate: '' }, 'b').interest_rate, null);
+});
+
+const OPT = { loan_type: 'Business Working Capital', min_amount: 1000, max_amount: 50000, room: 30000, max_months: 3 };
+test('loan application form checks', () => {
+  const ok = { amount: '20000', months: '3', purpose: 'Buy stock for the shop' };
+  assert.equal(validateApplication(ok, OPT), '');
+  assert.match(validateApplication({ ...ok, amount: '' }, OPT), /amount/);
+  assert.match(validateApplication({ ...ok, amount: '-5' }, OPT), /amount/);
+  assert.match(validateApplication({ ...ok, amount: '500' }, OPT), /least/);
+  assert.match(validateApplication({ ...ok, amount: '30001' }, OPT), /at most 30,001|at most 30,000/);
+  assert.match(validateApplication({ ...ok, amount: '1000.555' }, OPT), /two decimals/);
+  assert.match(validateApplication({ ...ok, months: '4' }, OPT), /between 1 and 3/);
+  assert.match(validateApplication({ ...ok, months: '1.5' }, OPT), /between 1 and 3/);
+  assert.match(validateApplication({ ...ok, purpose: ' abc ' }, OPT), /what the money/);
+  assert.match(validateApplication(ok, null), /not available/);
+  assert.deepEqual(applicationArgs({ ...ok, purpose: '  Buy stock for the shop ' }, OPT), { p_loan_type: 'Business Working Capital', p_amount: 20000, p_months: 3, p_purpose: 'Buy stock for the shop' });
 });

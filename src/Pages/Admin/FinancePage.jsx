@@ -14,7 +14,7 @@ import { usePermissions } from '../../pos-erp/navigation/PermissionsContext';
 import { usePosErpAuth } from '../../pos-erp/auth/usePosErpAuth';
 import { financeService } from './financeService';
 import { money, prettyDate, localISODate, LENDER_TYPES, loanSummary } from '../../pos-erp/utils/loanHelpers';
-import { ACCOUNT_TYPES, mapFinanceError, linkView, umovaLoanPill, umovaTotals, validateDeposit, depositPayload } from './financeHelpers';
+import { ACCOUNT_TYPES, mapFinanceError, linkView, umovaLoanPill, umovaTotals, validateDeposit, depositPayload, validateApplication, applicationArgs } from './financeHelpers';
 import {
   FitPage, AddButton, MiniStats, FilterChips, CardGrid, DataCard, IconTile, TextBtn, Notice, LoadingBlock, EmptyBlock, formCard, inputCls, saveBtnCls,
 } from '../../pos-erp/components/CardKit';
@@ -76,6 +76,60 @@ function UmovaLoanSheet({ loan, onClose }) {
         </>
       )}
     </Sheet>
+  );
+}
+
+function ApplyLoan({ onDone }) {
+  const [opts, setOpts] = useState(null);
+  const [apps, setApps] = useState([]);
+  const [f, setF] = useState({ amount: '', months: '3', purpose: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const [o, a] = await Promise.all([financeService.applyOptions(), financeService.myErpApplications()]);
+      setOpts(o || []); setApps(a || []);
+    } catch (e) { setOpts([]); setErr(mapFinanceError(e)); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const opt = opts && opts[0];
+  const submit = async () => {
+    const bad = validateApplication(f, opt);
+    if (bad) { setErr(bad); return; }
+    setBusy(true); setErr(''); setOk('');
+    try {
+      const r = await financeService.applyLoan(applicationArgs(f, opt));
+      setOk(`Application ${r?.application_id || ''} sent to Umova Finance. They will contact you. Nothing is paid out until they approve.`);
+      setF({ amount: '', months: '3', purpose: '' });
+      await load(); if (onDone) onDone();
+    } catch (e) { setErr(mapFinanceError(e)); } finally { setBusy(false); }
+  };
+  if (opts === null) return null;
+  return (
+    <div className={`${formCard} mt-4`} data-apply-loan>
+      <h2 className="text-sm font-bold text-[#23382B] mb-1">Apply for a loan</h2>
+      {err && <Notice tone="bad">{err}</Notice>}
+      {ok && <Notice tone="good">{ok}</Notice>}
+      {!opt ? <p className="text-[12px] text-[#6F7461]">No loan can be applied for from here right now.</p>
+        : opt.open_application ? <p className="text-[12px] text-[#6F7461]" data-apply-open>You already have an open {opt.loan_type} application. Wait for Umova to decide it.</p>
+        : (
+          <>
+            <p className="text-[12px] text-[#6F7461] mb-2">{opt.loan_type}: up to {money(Math.min(Number(opt.max_amount), Number(opt.room)))} for {opt.max_months} months at {opt.rate_per_month}% a month. Umova staff review every application.</p>
+            <Field label="Amount"><input className={inputCls} inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field label={`Months to repay (1 to ${opt.max_months})`}><input className={inputCls} inputMode="numeric" value={f.months} onChange={(e) => setF({ ...f, months: e.target.value })} /></Field>
+            <Field label="What is the money for?"><input className={inputCls} value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} /></Field>
+            <button type="button" className={`${saveBtnCls} w-full`} disabled={busy} onClick={submit}>{busy ? 'Sending…' : 'Send application'}</button>
+          </>
+        )}
+      {apps.length > 0 && (
+        <div className="text-[12px] divide-y divide-[#F0EACF] mt-3" data-erp-apps>
+          {apps.map((a) => (
+            <div key={a.id} className="flex justify-between py-1.5 gap-2"><span>{a.application_id} · {money(a.amount)}</span><span className="text-[#8B8766]">{a.reason ? `${a.status}: ${a.reason}` : a.status}</span></div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -161,7 +215,7 @@ function UmovaTab() {
               </div>
             </>
           )}
-          <p className="text-[11.5px] text-[#8B8766] mt-3">To apply for a new Umova Finance loan, use Umova Finance for now. Applying from this page is coming.</p>
+          <ApplyLoan onDone={load} />
         </>
       )}
       {open && <UmovaLoanSheet loan={open} onClose={() => setOpen(null)} />}
