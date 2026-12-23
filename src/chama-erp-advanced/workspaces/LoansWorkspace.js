@@ -30,6 +30,7 @@ export default function LoansWorkspace({ go }) {
             {can.approveLoans && <ActionCard icon={CheckCircle2} title="Applications & approvals" value={work.loanApps ?? "…"} sub="waiting for a decision" action="Review" tone={work.loanApps > 0 ? "warn" : ""} onClick={() => go("loans/approvals")} />}
             {can.disburse && <ActionCard icon={Landmark} title="Disbursement" value={work.toDisburse ?? "…"} sub="approved, to pay out" action="Pay out" tone={work.toDisburse > 0 ? "warn" : ""} onClick={() => go("loans/disbursement")} />}
             {can.disburse && <ActionCard icon={HandCoins} title="Repayments" sub="Record what members repay" action="Open" onClick={() => go("loans/repayments")} />}
+            <ActionCard icon={Landmark} title="Borrow from Umova Finance" sub="Chama Project Loan for the chama" action="Open" onClick={() => go("loans/umova")} />
             {can.approveLoans && <ActionCard icon={Settings} title="Set loan rules" sub="Limits, interest, guarantors" action="Edit" onClick={() => go("loans/rules-edit")} />}
           </CardGrid>
         </>

@@ -20,6 +20,7 @@ end $$;
 
 alter table public.loan_application add column if not exists applied_via text;
 alter table public.loan_application add column if not exists applied_tenant_id uuid;
+alter table public.loan_application add column if not exists applied_by jsonb;   -- who applied (audit trail kept on the application itself; phase66 blocks signed-in non-staff from writing loan_audit_logs)
 create index if not exists loan_application_tenant_idx on public.loan_application (applied_tenant_id) where applied_tenant_id is not null;
 
 -- Who is calling: a signed-in My Business OWNER whose business is connected to a Finance member.
@@ -96,14 +97,12 @@ begin
     into v_app from loan_application where application_id ~ ('^APP' || extract(year from now())::int || '[0-9]+$');
 
   insert into loan_application (member_no, name, loan_type, amount, amount_requested, duration, months, interest_rate, purpose,
-      status, approved, workflow_status, application_id, arrears_days, channel, applied_via, applied_tenant_id, description)
+      status, approved, workflow_status, application_id, arrears_days, channel, applied_via, applied_tenant_id, applied_by, description)
   values (c.o_member, v_name, p_loan_type, p_amount, p_amount, p_months, p_months, p.interest_rate, v_purpose,
-      'pending', 'pending', 'pending', v_app, 0, 'erp', 'erp', c.o_tenant, 'Applied from My Business by the business owner')
+      'pending', 'pending', 'pending', v_app, 0, 'erp', 'erp', c.o_tenant, jsonb_build_object('source','my_business','tenant_id',c.o_tenant,'member_no',c.o_member,'at',now()), 'Applied from My Business by the business owner')
   returning id into v_id;
 
   perform check_product_limits(v_id, p_amount);   -- same limit rule staff approval uses; rolls everything back if over the limit
-  insert into loan_audit_logs (application_id, action, detail)
-    values (v_id, 'erp_application', jsonb_build_object('tenant_id', c.o_tenant, 'member_no', c.o_member, 'amount', p_amount, 'months', p_months));
   return jsonb_build_object('id', v_id, 'application_id', v_app, 'status', 'pending');
 end $$;
 

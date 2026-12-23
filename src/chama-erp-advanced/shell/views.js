@@ -37,6 +37,7 @@ export const VIEWS = {
   // ---- Loans ----
   "loans/mine":            { title: "My loans",            roles: ROLES.ALL,           C: L(() => import("../workspaces/MyLoans")) },
   "loans/apply":           { title: "Apply for a loan",    roles: ROLES.ALL,           C: L(() => import("../loans/MemberLoanApplication")), props: { startOpen: true } },
+  "loans/umova":           { title: "Borrow from Umova Finance", roles: ROLES.OFFICIALS, C: L(() => import("../loans/UmovaFinanceLoan")) },
   "loans/applications":    { title: "My applications",     roles: ROLES.ALL,           C: L(() => import("../loans/MemberLoanApplication")) },
   "loans/rules":           { title: "Loan rules",          roles: ROLES.ALL,           C: L(() => import("../workspaces/LoanRulesView")) },
   "loans/approvals":       { title: "Applications & approvals", roles: ROLES.LOAN_STAFF, C: L(() => import("../loans/LoanApprovalQueue")) },
