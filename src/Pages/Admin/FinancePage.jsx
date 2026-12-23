@@ -107,7 +107,7 @@ function ApplyLoan({ onDone }) {
   };
   if (opts === null) return null;
   return (
-    <div className={`${formCard} mt-4`} data-apply-loan>
+    <div className={formCard} data-apply-loan>
       <h2 className="text-sm font-bold text-[#23382B] mb-1">Apply for a loan</h2>
       {err && <Notice tone="bad">{err}</Notice>}
       {ok && <Notice tone="good">{ok}</Notice>}
@@ -182,6 +182,8 @@ function UmovaTab() {
       )}
       {view.kind === 'active' && (
         <>
+          <ApplyLoan onDone={load} />
+          <div className="mt-3" />
           <MiniStats items={[
             { label: 'I still owe Umova', value: money(totals.owed), tone: totals.owed > 0 ? 'gold' : undefined },
             { label: 'Next payment', value: totals.next ? `${money(totals.next.amount)} · ${prettyDate(totals.next.date)}` : '—' },
@@ -215,7 +217,6 @@ function UmovaTab() {
               </div>
             </>
           )}
-          <ApplyLoan onDone={load} />
         </>
       )}
       {open && <UmovaLoanSheet loan={open} onClose={() => setOpen(null)} />}
@@ -386,9 +387,9 @@ export default function FinancePage() {
   const [tab, setTab] = useState('umova');
   return (
     <FitPage
-      title="Finance"
+      title="Apply for a loan"
       icon={Landmark}
-      subtitle="Your loans with Umova Finance, and your loans and savings with other institutions."
+      subtitle="Apply to Umova Finance, follow your loans, and record loans and savings with other institutions."
       toolbar={<FilterChips value={tab} onChange={setTab} options={[{ key: 'umova', label: 'Umova Finance' }, { key: 'other', label: 'Other institutions' }]} />}
     >
       {tab === 'umova' ? <UmovaTab /> : <OtherTab />}
