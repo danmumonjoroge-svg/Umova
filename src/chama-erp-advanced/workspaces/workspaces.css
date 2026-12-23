@@ -121,7 +121,8 @@
 .cm-form { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; padding: 14px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
 .cm-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; font-weight: 600; }
 .cm-form input, .cm-form select, .cm-form textarea { border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font-weight: 400; font-family: inherit; }
-.cm-form-row { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.cm-form-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.cm-form-row > *, .cm-form input, .cm-form select { min-width: 0; max-width: 100%; }
 @media (min-width: 560px) { .cm-form-row { grid-template-columns: 1fr 1fr; } }
 .cm-form label.cm-check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
 
@@ -309,7 +310,7 @@ button.cm-panel-head, .cm-panel-head[role="button"] { min-height: 46px; }
 .cm-sub-go { display: none; }
 .cm-sub-top > .cm-pill { flex-basis: auto; }
 .cm-sub-detail { gap: 4px; }
-.cm-sub-detail .cm-stats { grid-template-columns: 1fr; gap: 3px; }
+.cm-sub-detail .cm-stats, .cm-sub-detail .cm-stats.c2 { grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .cm-sub-detail .cm-stat { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px; padding: 3px 0; background: none; border: none; border-top: 1px dashed var(--line); border-radius: 0; }
 .cm-sub-detail .cm-stat span { font-size: 0.68rem; }
 .cm-sub-detail .cm-stat strong { font-size: 0.78rem; text-align: right; }

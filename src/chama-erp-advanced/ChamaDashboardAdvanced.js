@@ -112,7 +112,7 @@ export default function ChamaDashboardAdvanced() {
     else { const root = parseRoute(route).ws; window.history.replaceState({ ...(window.history.state || {}), chamaRoute: root, idx: 0 }, ""); setRoute(root); }
   }, [route]);
 
-  useEffect(() => { mainRef.current?.scrollTo?.(0, 0); window.scrollTo?.(0, 0); }, [route]);
+  useEffect(() => { mainRef.current?.parentElement?.scrollTo?.(0, 0); window.scrollTo?.(0, 0); }, [route]);
 
   // Logging out must never silently lose a contribution that has not reached the server. If we are online, send what is
   // waiting first; if something is still unsent, say so and let the person decide. Unsent items stay on the phone (they are
