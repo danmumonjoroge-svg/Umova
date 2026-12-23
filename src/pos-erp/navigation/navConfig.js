@@ -178,6 +178,7 @@ export const MODULES = [
       { to: '/pos/expenses', label: 'My Spending', icon: Receipt, perm: MONEY_PERMS },
       // My Loans shows for everyone with My Money by default (no Settings switch): an empty screen is harmless and loans are common.
       { to: '/pos/loans', label: 'My Loans', icon: Coins, perm: MONEY_PERMS },
+      { to: '/pos/finance', label: 'Apply for a loan', icon: Landmark, perm: MONEY_PERMS },
       { to: '/pos/reports', label: 'My Reports', icon: BarChart3, perm: MONEY_PERMS },
       { to: '/pos/report-centre', label: 'Printable Reports', icon: Printer, perm: REPORT_VIEW_PERMS },
       { to: '/pos/budgets', label: 'Targets & Budget', icon: Target, perm: BUDGET_VIEW_PERMS },
@@ -272,7 +273,7 @@ export const ROUTE_PERMISSIONS = {
   comms: ['operations.use', 'sales.view'], rentals: OPS_PERMS, salon: OPS_PERMS, rooms: OPS_PERMS, production: OPS_PERMS,
   products: RETAIL_PERMS, inventory: RETAIL_PERMS, 'goods-receiving': RETAIL_PERMS,
   'purchase-orders': RETAIL_PERMS, suppliers: RETAIL_PERMS, payables: RETAIL_PERMS,
-  cash: MONEY_PERMS, mpesa: MPESA_PERMS, expenses: MONEY_PERMS, loans: MONEY_PERMS,
+  cash: MONEY_PERMS, mpesa: MPESA_PERMS, expenses: MONEY_PERMS, loans: MONEY_PERMS, finance: MONEY_PERMS,
   reports: MONEY_PERMS, financials: MONEY_PERMS,
   customers: PEOPLE_PERMS, folios: PEOPLE_PERMS,
   reversals: ['refunds.request', 'refunds.approve'],

@@ -31,6 +31,7 @@ export const NAV = [
       { label: "Loan Portfolio", to: "loan-portfolio", icon: BarChart3, desc: "Loan book, PAR, products, downloads" },
       { label: "Ledger Loans", to: "loans", icon: BarChart3, desc: "Older ledger-based loan view" },
       { label: "Applications", to: "loan-application", icon: FileText, desc: "New and pending requests" },
+      { label: "Applicant Records", to: "applicant-records", icon: UserCheck, desc: "Business and chama money records behind an application" },
       { label: "Assessment", to: "loan-assessment", icon: Scale, desc: "Cashflow, ERP figures, limits" },
       { label: "Guarantors", to: "loan-guarantors", icon: UserCheck, desc: "Cover, pledges and security" },
       { label: "Approval", to: "loan-approval", icon: ClipboardList, desc: "Review and decide" },

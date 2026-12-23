@@ -96,6 +96,7 @@ export default function HomeWorkspace({ go }) {
   if (can.accounts) desk.push({ icon: Building2, title: "Chama accounts", sub: "Where money is kept", route: "money/accounts", action: "Open" });
   if (can.accounts) desk.push({ icon: TrendingUp, title: "Chama finances", sub: "Totals across the chama", route: "money/finances", action: "View" });
   if (can.members) desk.push({ icon: Users, title: "Members", value: work.pendingMembers ?? 0, sub: "pending approval", route: "members?status=pending", action: "Open" });
+  if (can.approveLoans || can.disburse) desk.push({ icon: Landmark, title: "Borrow from Umova Finance", sub: "Loan for the chama", route: "loans/umova", action: "Apply" });
   if (can.approveLoans) desk.push({ icon: CheckCircle2, title: "Loan approvals", value: work.loanApps ?? 0, sub: "need a decision", route: "loans/approvals", action: "Open" });
   if (can.post) desk.push({ icon: PlusCircle, title: "Post an update", sub: "Meetings & notices", route: "more/updates", action: "Write" });
   if (can.welfare) desk.push({ icon: HeartHandshake, title: "Welfare cases", value: work.openCases ?? 0, sub: "open", route: "welfare/cases", action: "Open" });

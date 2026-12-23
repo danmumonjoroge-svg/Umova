@@ -27,6 +27,7 @@ import CashPage from "./pages/CashPage";
 import UnitsPage from "./pages/UnitsPage";
 import RecurringChargesPage from "./pages/RecurringChargesPage";
 import LoansPage from "./pages/LoansPage";
+import FinancePage from "../Pages/Admin/FinancePage";
 import MetersPage from "./pages/MetersPage";
 import InvoicesPage from './pages/InvoicesPage';
 import MaintenancePage from './pages/MaintenancePage';
@@ -180,6 +181,7 @@ const PosRoutesInner = () => (
       <Route path="payables" element={<RequirePermission perm={ROUTE_PERMISSIONS["payables"]}><PayablesPage /></RequirePermission>} />
       <Route path="expenses" element={<RequirePermission perm={ROUTE_PERMISSIONS["expenses"]}><ExpensesPage /></RequirePermission>} />
       <Route path="equipment" element={<RequirePermission perm={ROUTE_PERMISSIONS["equipment"]}><AssetsPage /></RequirePermission>} />
+      <Route path="finance" element={<RequirePermission perm={ROUTE_PERMISSIONS["finance"]}><FinancePage /></RequirePermission>} />
       <Route path="loans" element={<RequirePermission perm={ROUTE_PERMISSIONS["loans"]}><LoansPage /></RequirePermission>} />
       <Route path="mpesa" element={<RequirePermission perm={ROUTE_PERMISSIONS["mpesa"]}><MpesaPage /></RequirePermission>} />
       <Route path="cash" element={<RequirePermission perm={ROUTE_PERMISSIONS["cash"]}><CashPage /></RequirePermission>} />
