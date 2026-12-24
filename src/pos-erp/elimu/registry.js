@@ -7,9 +7,12 @@ const modules = new Map();
 
 export function registerModule(m) {
   if (!m?.key) throw new Error('A module needs a key.');
-  modules.set(m.key, { routes: [], studentTabs: [], quickActions: [], ...m });
+  modules.set(m.key, { routes: [], studentTabs: [], quickActions: [], settingsSections: [], notificationProviders: [], ...m });
 }
 export const registeredModules = () => modules;
 export const moduleRoutes = () => [...modules.values()].flatMap((m) => m.routes);
 export const studentTabs = () => [...modules.values()].flatMap((m) => m.studentTabs);       // [{ key, label, render: ({ student }) => node, action }]
 export const quickActions = () => [...modules.values()].flatMap((m) => m.quickActions);     // [{ key, label, to, action }]
+export const registeredKeys = () => new Set(modules.keys());
+export const settingsSections = () => [...modules.values()].flatMap((m) => m.settingsSections);           // [{ key, element, action? }]
+export const notificationProviders = () => [...modules.values()].flatMap((m) => m.notificationProviders); // [async ({ can, base }) => items]

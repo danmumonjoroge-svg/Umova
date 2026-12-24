@@ -68,6 +68,7 @@ export default function LoanApplicantRecord() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
   const [proj, setProj] = useState(null);   // chama project loan: securities and member shares
+  const [mem, setMem] = useState(null);     // individual chama member loan: pledges and approvals
 
   const run = async (key, fn) => { setBusy(key); setMsg(""); try { await fn(); } catch (e) { setMsg(e.message); } finally { setBusy(""); } };
 
@@ -78,10 +79,11 @@ export default function LoanApplicantRecord() {
   const shown = useMemo(() => apps.filter((a) => !onlyErp || a.applied_via === "erp"), [apps, onlyErp]);
 
   const open = (a) => run("open", async () => {
-    setSel(a); setParty(null); setHist([]); setSnaps({}); setProj(null);
+    setSel(a); setParty(null); setHist([]); setSnaps({}); setProj(null); setMem(null);
     const p = ok(await supabase.rpc("applicant_party", { p_application: a.id }));
     setParty(p);
     setHist(ok(await supabase.rpc("applicant_umova_history", { p_member: p.member_no })) || []);
+    if (a.loan_type === "Chama Member Loan") setMem(ok(await supabase.rpc("application_member_loan_detail", { p_application: a.id })));
     if (a.loan_type === "Chama Project Loan" && a.discipline_pct != null) setProj(ok(await supabase.rpc("application_chama_detail", { p_application: a.id })));
   });
   const verifySec = (sec, v) => run("verify", async () => {
@@ -140,6 +142,18 @@ export default function LoanApplicantRecord() {
                   {snaps[b.id]?.snap && <Rows rows={businessRows(snaps[b.id].snap)} />}
                 </div>
               )))}
+              {mem && (
+                <div className="lar-block" data-member-loan>
+                  <h3>Chama member loan: {mem.borrower}</h3>
+                  <Rows rows={[["Savings in the chama", kes(mem.borrower_savings)], ["Pledged from own savings", kes(mem.own_pledge)], ["Above savings, to be guaranteed", kes(mem.gap)],
+                    ["Guaranteed by", mem.mode === "members" ? "2 other members" : mem.mode === "chama_umova" ? "The chama's savings with Umova" : "Own savings"],
+                    ["Guarantees complete", mem.ready ? "Yes" : "No, not yet"], ...(mem.mode === "chama_umova" ? [["Chama free savings with Umova now", kes(mem.chama_umova_free)]] : [])]} />
+                  <table className="lar-table"><thead><tr><th>Who</th><th>Pledge</th><th className="r">Amount</th><th>Answer</th><th className="r">Their savings now</th></tr></thead>
+                    <tbody>{mem.pledges.map((x, i) => <tr key={i}><td>{x.name}</td><td>{x.kind === "own" ? "Own savings" : "Guarantor"}</td><td className="r">{kes(x.amount)}</td><td>{x.status}</td><td className="r">{kes(x.savings_balance)}</td></tr>)}</tbody></table>
+                  {mem.approvals.length > 0 && <p className="lar-dim">Chama officials: {mem.approvals.map((x) => `${x.name} (${x.role}) ${x.accept ? "agreed" : "declined"}`).join("; ")}</p>}
+                  <p className="lar-dim">Umova cannot lock savings held inside Chama. Check the guarantors' savings above before approving.</p>
+                </div>
+              )}
               {proj && (
                 <div className="lar-block" data-project>
                   <h3>Chama project loan</h3>

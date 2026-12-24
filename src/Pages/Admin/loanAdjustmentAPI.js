@@ -15,7 +15,7 @@ export const adjustLoan = async (f, dryRun) => ok(await supabase.rpc("adjust_loa
 // Settlement and interest journals for refinances and adjustments not yet in the ledger.
 export async function postPendingAdjustmentJournals() {
   const rows = ok(await supabase.from("loan_adjustments")
-    .select("*, loan_account(member_no)").eq("journal_posted", false));
+    .select("*, loan_account(member_no, interest_on_due)").eq("journal_posted", false));
   for (const r of rows) {
     const lines = [];
     const add = async (dr, cr, amount) => {
@@ -27,7 +27,8 @@ export async function postPendingAdjustmentJournals() {
     await add("CASH", "LOAN_RECEIVABLE", Number(r.settled_principal));
     await add("CASH", "INTEREST_INCOME", Number(r.settled_other));
     // Same treatment your disbursement uses for interest; reversed when interest is waived.
-    const d = Number(r.interest_change);
+    // Loans charged on due dates have no future interest in the ledger to adjust.
+    const d = r.loan_account.interest_on_due ? 0 : Number(r.interest_change);
     await add("INTEREST_INCOME", "GENERAL_INCOME", d);
     await add("GENERAL_INCOME", "INTEREST_INCOME", -d);
     if (lines.length) await postJournal({

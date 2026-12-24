@@ -1,0 +1,16 @@
+.lint { min-height: 100vh; padding: 24px; background: var(--bg-base, #0b0f17); color: var(--text-primary, #e6eaf0); }
+.lint * { box-sizing: border-box; }
+.lint-bar, .lint-foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 16px 0; }
+.lint label { display: grid; gap: 6px; color: var(--text-secondary, #8b96a8); }
+.lint .lint-check { display: flex; align-items: center; padding-bottom: 9px; }
+.lint input:not([type=checkbox]) { padding: 9px; background: var(--bg-input, #0f1420); color: inherit; border: 1px solid var(--hairline, #26303f); border-radius: 6px; color-scheme: dark; }
+.lint button { padding: 9px 14px; margin-right: 6px; border: 0; border-radius: 6px; background: var(--accent, #5b8def); color: #0b0f17; font-weight: 600; cursor: pointer; }
+.lint button:disabled { opacity: .5; }
+.lint-msg { color: var(--tier-fair, #fbbf24); }
+.lint-table { overflow-x: auto; background: var(--bg-panel, #141a26); border: 1px solid var(--hairline, #26303f); border-radius: 10px; }
+.lint table { width: 100%; border-collapse: collapse; }
+.lint th, .lint td { padding: 10px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--hairline-soft, #1d2533); }
+.lint td.num { text-align: right; }
+.lint td.num input { width: 120px; text-align: right; }
+.lint small { display: block; color: var(--text-secondary, #8b96a8); }
+.lint-foot { justify-content: flex-end; align-items: center; }

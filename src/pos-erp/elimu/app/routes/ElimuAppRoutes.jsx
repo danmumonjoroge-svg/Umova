@@ -14,6 +14,7 @@ import ElimuShell from '../shell/ElimuShell.jsx';
 import NotificationsPage from '../notifications/NotificationsPage.jsx';
 import ElimuSettingsHub from '../settings/ElimuSettingsHub.jsx';
 import { seedDemoSchoolIfEmpty } from '../../auth/demo.js';
+import '../settings/settingsSections.jsx';
 
 /** Demo school only (the database refuses every other school): fill it once, then reload so the pages show the sample data. */
 function DemoSeed() {

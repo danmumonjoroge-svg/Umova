@@ -129,7 +129,12 @@ export default function LoanDisbursement() {
         // Interest charge — UNCHANGED accounting treatment (see note in report):
         // debits Interest Income / credits General Income, which is unusual and needs
         // an accounting decision before Stage 2 relies on it.
-        if (totalInterest > 0) {
+        // Newer loans are charged on each due date (Loan interest screen), not here.
+        const { data: flag, error: flagError } = await supabase
+          .from("loan_account").select("interest_on_due").eq("loan_id", loanId).single();
+        if (flagError) throw flagError;
+
+        if (totalInterest > 0 && !flag.interest_on_due) {
           const interestIncomeAcct = await getSystemAccount("INTEREST_INCOME");
           const generalIncomeAcct = await getSystemAccount("GENERAL_INCOME");
 
@@ -229,7 +234,7 @@ export default function LoanDisbursement() {
                   </div>
                   {n(l.total_interest) > 0 && (
                     <div className="loanCardInterest">
-                      Interest to charge (1020): KES {format(l.total_interest)}
+                      Interest, charged on due dates: KES {format(l.total_interest)}
                     </div>
                   )}
                 </div>
@@ -261,7 +266,7 @@ export default function LoanDisbursement() {
                 </div>
                 {n(selectedLoan.total_interest) > 0 && (
                   <div className="snapRow">
-                    <span>Interest Charge (1020)</span>
+                    <span>Interest (charged on due dates)</span>
                     <strong className="interest">KES {format(selectedLoan.total_interest)}</strong>
                   </div>
                 )}
@@ -328,11 +333,7 @@ export default function LoanDisbursement() {
                 {n(selectedLoan.total_interest) > 0 && (
                   <>
                     <div className="postingRow">
-                      <span>Dr 1020 Interest on Loan</span>
-                      <strong className="interest">KES {format(selectedLoan.total_interest)}</strong>
-                    </div>
-                    <div className="postingRow">
-                      <span>Cr 1005 Interest Income</span>
+                      <span>Interest, posted later on each due date</span>
                       <strong className="interest">KES {format(selectedLoan.total_interest)}</strong>
                     </div>
                   </>

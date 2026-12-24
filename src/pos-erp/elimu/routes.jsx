@@ -1,7 +1,8 @@
 // Route table for the Elimu module. Mount once in the host router:   <Route path="/elimu/*" element={<ElimuRoutes />} />
 // Every route is wrapped in RequirePermission (display guard; the database still refuses data without the right).
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import LicenceGate from './components/LicenceGate.jsx';
 import { RequirePermission, usePosErpAuth } from './services/platform.js';
 import { ElimuThemeProvider } from './theme/useElimuTheme.jsx';
 import ElimuLayout from './components/ElimuLayout.jsx';
@@ -57,13 +58,16 @@ function ThemeScope({ children }) {
   return <ElimuThemeProvider tenantId={tenantId}>{children}</ElimuThemeProvider>;
 }
 
-export default function ElimuRoutes({ basePath = '/elimu', accessOverride }) {
+// Inside the app shell (bare) the shell already draws the header, menu, tabs and scroll area: keep only the licence check.
+const BareLayout = () => <LicenceGate><Outlet /></LicenceGate>;
+
+export default function ElimuRoutes({ basePath = '/elimu', accessOverride, bare = false }) {
   return (
     <ThemeScope>
     <ElimuAccessProvider value={accessOverride}>
     <ErrorBoundary home={basePath} helpHref={`${basePath}/help`}>
     <Routes>
-      <Route element={<ElimuLayout basePath={basePath} />}>
+      <Route element={bare ? <BareLayout /> : <ElimuLayout basePath={basePath} />}>
         <Route index element={guard('students.view', <ElimuDashboard basePath={basePath} />)} />
         <Route path="students" element={guard('students.view', <StudentsPage basePath={basePath} />)} />
         <Route path="students/:id" element={guard('students.view', <StudentProfilePage basePath={basePath} />)} />
