@@ -75,6 +75,7 @@ import { reportsService } from "../services/reportsService";
 import { customerService } from "../services/customerService";
 import { supplierService } from "../services/supplierService";
 import SalesTrend from "../components/SalesTrend";
+import LoanCard from "../components/LoanCard";
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const isoDaysAgo = (n) => {
@@ -284,6 +285,9 @@ export default function POSDashboard() {
       {loadError && (
         <div className="mb-3 text-xs text-[#7a5f1f] bg-[#C9A227]/15 border border-[#C9A227]/40 rounded-xl px-3 py-2">{loadError}</div>
       )}
+
+      {/* Umova Finance: hides itself from staff without money access */}
+      <LoanCard />
 
       {/* Shortcuts: round buttons, what you do most */}
       <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2 gap-y-3 mb-5">

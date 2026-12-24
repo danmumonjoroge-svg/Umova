@@ -1,3 +1,4 @@
+import ErpSnapshot from "./ErpSnapshot";
 import { useEffect, useState } from "react";
 import { supabase } from "../../supabaseClient";
 import "./LoanAssessment.css";
@@ -18,7 +19,7 @@ export default function LoanAssessment() {
   const run = async (fn) => { setMessage(""); try { await fn(); } catch (e) { setMessage(e.message); } };
   const load = async (id) => setList(id ? ok(await supabase.from("loan_assessments").select("*").eq("application_id", id).order("created_at", { ascending: false })) : []);
   useEffect(() => { run(async () => setBusinesses(ok(await supabase.rpc("list_erp_businesses")))); }, []);
-  useEffect(() => { run(async () => setApps(ok(await supabase.from("loan_application").select("id,member_no,loan_type,amount").neq("status", "rejected").order("created_at", { ascending: false })))); }, []);
+  useEffect(() => { run(async () => setApps(ok(await supabase.from("loan_application").select("id,application_id,member_no,loan_type,amount").neq("status", "rejected").order("created_at", { ascending: false })))); }, []);
 
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); if (k === "appId") run(() => load(e.target.value)); };
 
@@ -61,6 +62,7 @@ export default function LoanAssessment() {
           <option value="">Choose an application</option>
           {apps.map((a) => <option key={a.id} value={a.id}>{a.member_no}, {a.loan_type}, KES {m(a.amount)}</option>)}
         </select></label>
+        <ErpSnapshot applicationId={apps.find((a) => String(a.id) === String(f.appId))?.application_id} />
         <label>Source<select value={f.source} onChange={set("source")}>
           <option value="erp">Business ERP</option><option value="payslip">Payslip (typed in)</option><option value="manual">Other verified source</option>
         </select></label>
