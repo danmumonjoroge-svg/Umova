@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { fetchArrears, previewPayment, postPayment } from "./loanPaymentAPI";
 import "./LoanRepaymentDesk.css";
 
@@ -10,7 +11,9 @@ const EMPTY = { loanId: "", amount: "", route: "mpesa_mpesa", date: today(), ref
 
 export default function LoanRepaymentDesk() {
   const [loans, setLoans] = useState([]);
-  const [form, setForm] = useState(EMPTY);
+  const [qs] = useSearchParams();
+  // Opened from "Payments reported by businesses": fill the form, staff still check and post it.
+  const [form, setForm] = useState(() => ({ ...EMPTY, loanId: qs.get("loan") || "", amount: qs.get("amount") || "", reference: qs.get("ref") || "", date: qs.get("date") || EMPTY.date }));
   const [plan, setPlan] = useState(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);

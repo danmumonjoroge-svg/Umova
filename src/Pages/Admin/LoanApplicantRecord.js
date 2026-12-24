@@ -42,6 +42,21 @@ export function chamaRows(s) {
   return rows;
 }
 
+const SEC = { savings_pledge: "Savings with Umova", chama_asset: "Chama asset", member_asset: "Member asset", third_party: "Third party" };
+const TREND = { increasing: "increasing", decreasing: "decreasing", steady: "steady" };
+export function projectRows(a) {
+  const d = a.discipline_pct;
+  return [
+    ["Chama savings with Umova", kes(a.umova_savings)],
+    ["Savings discipline (average of last 6 months)", d == null ? "Not available" : `${Number(d)}%${Number(d) < 80 ? " — RISKY (below 80%)" : ""}`],
+    ["Direction of contributions", TREND[a.discipline_trend] || "—"],
+    ["Interest", `${a.interest_rate ?? "—"}% a month, reducing balance`],
+    ["Monthly instalment (whole chama)", kes(a.monthly_installment)],
+    ["Admin fee and transaction charge (kept at disbursement)", `${kes(a.admin_fee)} + ${kes(a.transaction_charge)}`],
+    ["Net to send at disbursement", kes(a.net_disbursement)],
+  ];
+}
+
 export default function LoanApplicantRecord() {
   const [apps, setApps] = useState([]);
   const [onlyErp, setOnlyErp] = useState(true);
@@ -52,20 +67,26 @@ export default function LoanApplicantRecord() {
   const [snaps, setSnaps] = useState({});     // key -> { snap } or { error }
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
+  const [proj, setProj] = useState(null);   // chama project loan: securities and member shares
 
   const run = async (key, fn) => { setBusy(key); setMsg(""); try { await fn(); } catch (e) { setMsg(e.message); } finally { setBusy(""); } };
 
   useEffect(() => { run("apps", async () => {
-    setApps(ok(await supabase.from("loan_application").select("id,member_no,name,loan_type,amount,status,applied_via,chama_name,created_at").is("loan_id", null).order("created_at", { ascending: false }).limit(200)) || []);
+    setApps(ok(await supabase.from("loan_application").select("*").is("loan_id", null).order("created_at", { ascending: false }).limit(200)) || []);
   }); }, []);
 
   const shown = useMemo(() => apps.filter((a) => !onlyErp || a.applied_via === "erp"), [apps, onlyErp]);
 
   const open = (a) => run("open", async () => {
-    setSel(a); setParty(null); setHist([]); setSnaps({});
+    setSel(a); setParty(null); setHist([]); setSnaps({}); setProj(null);
     const p = ok(await supabase.rpc("applicant_party", { p_application: a.id }));
     setParty(p);
     setHist(ok(await supabase.rpc("applicant_umova_history", { p_member: p.member_no })) || []);
+    if (a.loan_type === "Chama Project Loan" && a.discipline_pct != null) setProj(ok(await supabase.rpc("application_chama_detail", { p_application: a.id })));
+  });
+  const verifySec = (sec, v) => run("verify", async () => {
+    ok(await supabase.rpc("verify_loan_security", { p_security: sec.id, p_verified: v }));
+    setProj(ok(await supabase.rpc("application_chama_detail", { p_application: sel.id })));
   });
 
   const loadBusiness = (b) => run(`b-${b.id}`, async () => {
@@ -119,6 +140,20 @@ export default function LoanApplicantRecord() {
                   {snaps[b.id]?.snap && <Rows rows={businessRows(snaps[b.id].snap)} />}
                 </div>
               )))}
+              {proj && (
+                <div className="lar-block" data-project>
+                  <h3>Chama project loan</h3>
+                  <Rows rows={projectRows(sel)} />
+                  <h4>Securities (tick when you have seen the papers; disbursement needs verified cover of the full loan)</h4>
+                  <table className="lar-table"><thead><tr><th>Type</th><th>Description</th><th>Owner</th><th>Agreement</th><th className="r">Value</th><th>Verified</th></tr></thead>
+                    <tbody>{proj.securities.map((x) => <tr key={x.id}><td>{SEC[x.kind] || x.kind}</td><td>{x.description}</td><td>{x.owner_name || "—"}</td><td>{x.agreement_ref || "—"}</td><td className="r">{kes(x.value)}</td>
+                      <td><input type="checkbox" checked={!!x.verified} disabled={busy === "verify"} onChange={(e) => verifySec(x, e.target.checked)} aria-label={`Verified ${x.description}`} /></td></tr>)}</tbody></table>
+                  <p className="lar-dim">Verified cover {kes(proj.securities.filter((x) => x.verified).reduce((t, x) => t + Number(x.value), 0))} of {kes(sel.amount)} needed.</p>
+                  <h4>Monthly share of each member</h4>
+                  <table className="lar-table"><thead><tr><th>Member</th><th className="r">Savings</th><th className="r">Share</th><th className="r">Pays each month</th></tr></thead>
+                    <tbody>{proj.shares.map((m) => <tr key={m.id}><td>{m.member_name}</td><td className="r">{kes(m.savings_balance)}</td><td className="r">{Number(m.share_pct)}%</td><td className="r">{kes(m.monthly_amount)}</td></tr>)}</tbody></table>
+                </div>
+              )}
               {party.kind === "chama" && (
                 <div className="lar-block" data-chama>
                   <h3>{party.chama_name}</h3>

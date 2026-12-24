@@ -74,3 +74,14 @@ test('loan application form checks', () => {
   assert.match(validateApplication(ok, null), /not available/);
   assert.deepEqual(applicationArgs({ ...ok, purpose: '  Buy stock for the shop ' }, OPT), { p_loan_type: 'Business Working Capital', p_amount: 20000, p_months: 3, p_purpose: 'Buy stock for the shop' });
 });
+
+import { validatePayment, paymentArgs } from './financeHelpers.js';
+test('reporting a payment is checked before sending', () => {
+  const ok = { amount: '15000', reference: 'qft5xj2k9p', date: '2026-12-01' };
+  assert.equal(validatePayment(ok, '2026-12-24'), '');
+  assert.match(validatePayment({ ...ok, amount: '' }, '2026-12-24'), /amount/);
+  assert.match(validatePayment({ ...ok, amount: '10.005' }, '2026-12-24'), /amount/);
+  assert.match(validatePayment({ ...ok, reference: 'ab' }, '2026-12-24'), /code/);
+  assert.match(validatePayment({ ...ok, date: '2026-12-30' }, '2026-12-24'), /future/);
+  assert.deepEqual(paymentArgs('BIZ-1', { ...ok, note: ' hi ' }), { p_loan_id: 'BIZ-1', p_amount: 15000, p_reference: 'QFT5XJ2K9P', p_paid_on: '2026-12-01', p_note: 'hi' });
+});

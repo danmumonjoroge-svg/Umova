@@ -93,3 +93,16 @@ export function validateApplication(f, opt) {
 export function applicationArgs(f, opt) {
   return { p_loan_type: opt.loan_type, p_amount: Number(f.amount), p_months: Number(f.months), p_purpose: String(f.purpose).trim() };
 }
+
+// ---- Report a repayment (phase75). The database repeats every check; this only saves a round trip.
+export function validatePayment(f, todayISO) {
+  const amount = Number(f.amount);
+  if (!f.amount || !(amount > 0) || Math.abs(Math.round(amount * 100) / 100 - amount) > 1e-9) return 'Enter the amount you paid.';
+  if (!/^[A-Za-z0-9]{6,20}$/.test(String(f.reference || '').trim())) return 'Enter the M-Pesa or bank code exactly as in your message (6 to 20 letters and numbers).';
+  if (!f.date) return 'Pick the date you paid.';
+  if (todayISO && f.date > todayISO) return 'The payment date cannot be in the future.';
+  return '';
+}
+export const paymentArgs = (loanId, f) => ({
+  p_loan_id: loanId, p_amount: Number(f.amount), p_reference: String(f.reference).trim().toUpperCase(), p_paid_on: f.date, p_note: (f.note || '').trim() || null,
+});

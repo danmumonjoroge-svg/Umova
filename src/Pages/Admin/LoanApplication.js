@@ -240,7 +240,7 @@ const buildProducts = (savings, multiplier) => ({
   "Business Loan":      { rate: 4,  insRate: 2, maxDuration: 24, minMonths: 3, maxAmount: savings * multiplier,    reqSecurity: true  },
   "School Fees Loan":   { rate: 3,  insRate: 1, maxDuration: 12, minMonths: 3, maxAmount: savings * multiplier,    reqSecurity: false },
   "Asset Finance Loan": { rate: 5,  insRate: 2, maxDuration: 48, minMonths: 6, maxAmount: savings * multiplier,    reqSecurity: true  },
-  "Chama Project Loan":       { rate: 3,  insRate: 0, maxDuration: 3, minMonths: 0, maxAmount: 100000, reqSecurity: true },
+  "Chama Project Loan":       { rate: 2,  insRate: 0, maxDuration: 3, minMonths: 0, maxAmount: 100000, reqSecurity: true },
   "Business Working Capital": { rate: 10, insRate: 0, maxDuration: 3, minMonths: 0, maxAmount: 50000,  reqSecurity: true },
 });
 

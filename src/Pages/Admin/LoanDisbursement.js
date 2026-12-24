@@ -108,6 +108,9 @@ export default function LoanDisbursement() {
 
         const loanReceivableAcct = await getSystemAccount("LOAN_RECEIVABLE");
         const cashAcct = await getSystemAccount("CASH");
+        // Chama project loans: the admin fee and transaction charge are kept back at disbursement.
+        const fees = Math.round((n(selectedLoan.admin_fee) + n(selectedLoan.transaction_charge)) * 100) / 100;
+        const feeIncomeAcct = fees > 0 ? await getSystemAccount("LOAN_FEE_INCOME") : null;
 
         await postJournal({
           member_no: selectedLoan.member_no,
@@ -118,7 +121,8 @@ export default function LoanDisbursement() {
           source_module: "loan_disbursement",
           lines: [
             { account_id: loanReceivableAcct, debit: amount, credit: 0 },
-            { account_id: cashAcct, debit: 0, credit: amount },
+            { account_id: cashAcct, debit: 0, credit: amount - fees },
+            ...(fees > 0 ? [{ account_id: feeIncomeAcct, debit: 0, credit: fees }] : []),
           ],
         });
 
@@ -312,9 +316,15 @@ export default function LoanDisbursement() {
                   <strong>KES {format(selectedLoan.amount)}</strong>
                 </div>
                 <div className="postingRow">
-                  <span>Cr 1007 Disbursement Clearing</span>
-                  <strong>KES {format(selectedLoan.amount)}</strong>
+                  <span>Cr 1007 Disbursement Clearing (net to send)</span>
+                  <strong>KES {format(n(selectedLoan.amount) - n(selectedLoan.admin_fee) - n(selectedLoan.transaction_charge))}</strong>
                 </div>
+                {n(selectedLoan.admin_fee) + n(selectedLoan.transaction_charge) > 0 && (
+                  <div className="postingRow">
+                    <span>Cr Loan fee income (admin fee {format(selectedLoan.admin_fee)} + transaction charge {format(selectedLoan.transaction_charge)})</span>
+                    <strong>KES {format(n(selectedLoan.admin_fee) + n(selectedLoan.transaction_charge))}</strong>
+                  </div>
+                )}
                 {n(selectedLoan.total_interest) > 0 && (
                   <>
                     <div className="postingRow">

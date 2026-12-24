@@ -14,7 +14,7 @@ import { usePermissions } from '../../pos-erp/navigation/PermissionsContext';
 import { usePosErpAuth } from '../../pos-erp/auth/usePosErpAuth';
 import { financeService } from './financeService';
 import { money, prettyDate, localISODate, LENDER_TYPES, loanSummary } from '../../pos-erp/utils/loanHelpers';
-import { ACCOUNT_TYPES, mapFinanceError, linkView, umovaLoanPill, umovaTotals, validateDeposit, depositPayload, validateApplication, applicationArgs } from './financeHelpers';
+import { ACCOUNT_TYPES, mapFinanceError, linkView, umovaLoanPill, umovaTotals, validateDeposit, depositPayload, validateApplication, applicationArgs, validatePayment, paymentArgs } from './financeHelpers';
 import {
   FitPage, AddButton, MiniStats, FilterChips, CardGrid, DataCard, IconTile, TextBtn, Notice, LoadingBlock, EmptyBlock, formCard, inputCls, saveBtnCls,
 } from '../../pos-erp/components/CardKit';
@@ -42,14 +42,25 @@ const Field = ({ label, children }) => (
 
 // ───────────────────────────── tab 1: Umova Finance ─────────────────────────────
 function UmovaLoanSheet({ loan, onClose }) {
-  const [state, setState] = useState({ loading: true, schedule: [], payments: [], error: '' });
-  useEffect(() => {
-    let live = true;
-    Promise.all([financeService.schedule(loan.loan_id), financeService.payments(loan.loan_id)])
-      .then(([schedule, payments]) => live && setState({ loading: false, schedule: schedule || [], payments: payments || [], error: '' }))
-      .catch((e) => live && setState({ loading: false, schedule: [], payments: [], error: mapFinanceError(e) }));
-    return () => { live = false; };
-  }, [loan.loan_id]);
+  const [state, setState] = useState({ loading: true, schedule: [], payments: [], claims: [], error: '' });
+  const [pay, setPay] = useState({ amount: '', reference: '', date: localISODate(), note: '' });
+  const [payBusy, setPayBusy] = useState(false);
+  const [payMsg, setPayMsg] = useState({ tone: '', text: '' });
+  const reload = useCallback(() => Promise.all([financeService.schedule(loan.loan_id), financeService.payments(loan.loan_id), financeService.paymentClaims(loan.loan_id)])
+      .then(([schedule, payments, claims]) => setState({ loading: false, schedule: schedule || [], payments: payments || [], claims: claims || [], error: '' }))
+      .catch((e) => setState({ loading: false, schedule: [], payments: [], claims: [], error: mapFinanceError(e) })), [loan.loan_id]);
+  useEffect(() => { reload(); }, [reload]);
+  const sendPayment = async () => {
+    const bad = validatePayment(pay, localISODate());
+    if (bad) { setPayMsg({ tone: 'bad', text: bad }); return; }
+    setPayBusy(true); setPayMsg({ tone: '', text: '' });
+    try {
+      await financeService.reportPayment(paymentArgs(loan.loan_id, pay));
+      setPayMsg({ tone: 'good', text: 'Sent. Umova will check the code and record it. Your balance changes only when they do.' });
+      setPay({ amount: '', reference: '', date: localISODate(), note: '' });
+      await reload();
+    } catch (e) { setPayMsg({ tone: 'bad', text: mapFinanceError(e) }); } finally { setPayBusy(false); }
+  };
   return (
     <Sheet title={`${loan.loan_type} · ${loan.loan_id}`} onClose={onClose}>
       <Notice tone="gold">This loan is held and processed by Umova Finance. To change it, contact Umova Finance.</Notice>
@@ -65,6 +76,23 @@ function UmovaLoanSheet({ loan, onClose }) {
               </div>
             ))}
           </div>
+          <h3 className="text-xs font-bold uppercase text-[#8B8766] mt-3 mb-1">I have paid Umova</h3>
+          <div className={formCard} data-report-payment>
+            <p className="text-[12px] text-[#6F7461] mb-2">Pay Umova by M-Pesa or bank as they told you, then enter the code here so they can record it.</p>
+            {payMsg.text && <Notice tone={payMsg.tone}>{payMsg.text}</Notice>}
+            <Field label="Amount paid"><input className={inputCls} inputMode="decimal" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></Field>
+            <Field label="M-Pesa or bank code"><input className={inputCls} value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></Field>
+            <Field label="Date paid"><input className={inputCls} type="date" max={localISODate()} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></Field>
+            <button type="button" className={`${saveBtnCls} w-full`} disabled={payBusy} onClick={sendPayment}>{payBusy ? 'Sending…' : 'Tell Umova I paid'}</button>
+          </div>
+          {state.claims.length > 0 && (
+            <div className="text-[12px] divide-y divide-[#F0EACF] mt-2" data-claims>
+              {state.claims.map((c) => (
+                <div key={c.id} className="flex justify-between py-1.5 gap-2"><span>{prettyDate(c.paid_on)} · {c.payment_reference}</span>
+                  <span className="text-right">{money(c.amount)} <span className="text-[#8B8766]">· {c.status === 'confirmed' ? `recorded${c.receipt_no ? ` (${c.receipt_no})` : ''}` : c.status === 'rejected' ? `not accepted: ${c.reject_reason || ''}` : 'waiting for Umova'}</span></span></div>
+              ))}
+            </div>
+          )}
           <h3 className="text-xs font-bold uppercase text-[#8B8766] mt-3 mb-1">Payments received</h3>
           {state.payments.length === 0 ? <div className="text-[12px] text-[#8B8766]">No payments yet.</div> : (
             <div className="text-[12px] divide-y divide-[#F0EACF]">

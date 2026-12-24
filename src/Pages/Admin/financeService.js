@@ -26,6 +26,10 @@ export const financeService = {
   applyLoan: (a) => rpc('fin_apply_loan', a),
   myErpApplications: () => rpc('fin_my_erp_applications'),
 
+  // ---- Repay (phase75): tell Umova you paid. Umova staff record it; only then does the balance change.
+  reportPayment: (args) => rpc('fin_report_loan_payment', args),
+  paymentClaims: (loanId) => rpc('fin_my_payment_claims', { p_loan_id: loanId }),
+
   // ---- Other institutions (recorded by the owner for monitoring; Umova does not hold these)
   position: (businessId) => rpc('external_position', { p_business_id: businessId || null }),
   async deposits(businessId) {
