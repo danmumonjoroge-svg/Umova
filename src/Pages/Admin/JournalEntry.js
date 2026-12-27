@@ -27,6 +27,10 @@ const TRANSFER_TYPE_ACCOUNTS = {
 
 const PAGE_SIZE = 10;
 
+// Interest charged on a loan: the member owes more (Dr), the group earns it (Cr).
+const INTEREST_RECEIVABLE = "1101";
+const INTEREST_INCOME = "1020";
+
 const money = (value) =>
   Number(value || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
@@ -334,6 +338,26 @@ export default function JournalEntry() {
       })
     );
 
+  const accountId = (code) => String(accounts.find((a) => String(a.account_code) === code)?.id ?? "");
+  const codeOf = (id) => String(accounts.find((a) => String(a.id) === String(id))?.account_code ?? "");
+
+  const fillInterestCharge = () => {
+    const debitAcc = accountId(INTEREST_RECEIVABLE);
+    const creditAcc = accountId(INTEREST_INCOME);
+    if (!debitAcc || !creditAcc) {
+      return fail(`Add accounts ${INTEREST_RECEIVABLE} and ${INTEREST_INCOME} to the Chart of Accounts first.`);
+    }
+    if (lines.some((l) => l.account_id || l.debit_amount || l.credit_amount || l.member_no) &&
+        !window.confirm("Replace the lines with an interest charge?")) return;
+    setLines([createLine({ account_id: debitAcc }), createLine({ account_id: creditAcc })]);
+    setHeader((prev) => ({
+      ...prev,
+      transaction_type: "Interest Accrual",
+      purpose: prev.purpose || "Loan interest charge",
+    }));
+    setNotice({ type: "ok", text: `Choose the member on the ${INTEREST_RECEIVABLE} line and enter the amount on both lines.` });
+  };
+
   const addLine = () => setLines((prev) => [...prev, createLine()]);
 
   const copyLine = (id) =>
@@ -398,6 +422,15 @@ export default function JournalEntry() {
       const credit = Number(line.credit_amount || 0);
       if (debit < 0 || credit < 0) return `Line ${i + 1}: amounts cannot be negative.`;
       if (debit <= 0 && credit <= 0) return `Line ${i + 1}: enter a debit or a credit.`;
+    }
+    const charges = lines.filter(
+      (l) => codeOf(l.account_id) === INTEREST_RECEIVABLE && Number(l.debit_amount) > 0
+    );
+    if (charges.some((l) => !l.member_no)) {
+      return `Choose the member on the ${INTEREST_RECEIVABLE} line, so the charge reaches their statement.`;
+    }
+    if (charges.length && lines.some((l) => codeOf(l.account_id) === INTEREST_INCOME && l.member_no)) {
+      return `Remove the member from the ${INTEREST_INCOME} income line. It belongs on the ${INTEREST_RECEIVABLE} line only.`;
     }
     if (!debitTotal || !creditTotal) return "A journal needs a debit line and a credit line.";
     if (difference !== 0) return `Not balanced. Difference: ${money(Math.abs(difference))}.`;
@@ -735,7 +768,12 @@ export default function JournalEntry() {
             </section>
 
             <section className="je-card">
-              <div className="je-card-title"><h3>Lines</h3><span>✎ adds a narration to one line</span></div>
+              <div className="je-card-title">
+                <h3>Lines</h3>
+                <button type="button" className="je-link" onClick={fillInterestCharge} disabled={loadingLists}>
+                  Fill interest charge
+                </button>
+              </div>
               <div className="je-line je-line-head" aria-hidden="true">
                 <span>#</span><span>Account</span><span>Member (optional)</span>
                 <span className="je-right">Debit</span><span className="je-right">Credit</span><span />
