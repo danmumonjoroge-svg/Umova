@@ -8,10 +8,10 @@ import {
 import "./MemberStatements.css";
 
 // Account ids used by the statement (same ids the PDF uses).
-const ACC = { SAVINGS: 1018, SHARES: 1012, LOANS: 1011, LOAN_INT: 1020, SAV_INT: 1006 };
+const ACC = { SAVINGS: 1018, SHARES: 1012, LOANS: 1011, LOAN_INT: 1020, SAV_INT: 1006,
+  INT_RECEIVABLE: 1101, PEN_RECEIVABLE: 1102 };
 
-// 1020 = Loan Interest Income (income to the organisation, credit-balance).
-// When it is credited against one of these, the member is being CHARGED interest.
+// What the member owes on loans: principal, interest and penalties.
 const LOAN_SIDE = new Set([ACC.LOANS, 1101, 1102, 1103]);
 
 const PAGE = 1000;   // Supabase caps a response at 1000 rows → always page.
@@ -34,29 +34,61 @@ const rowKey = (t) => t.cod ?? `${t.journal_no}|${t.line_no}|${t.date}|${t.amoun
 const refOf = (t) => t.reference_no || t.journal_no || t.reference || "";
 
 // Debit/credit shown from the member's point of view on each row.
+// loanEffect: change to what the member owes. interestCharged: interest added (or taken back).
 function classify(t) {
   const dr = Number(t.debit_account_id) || 0;
   const cr = Number(t.credit_account_id) || 0;
   const amt = Number(t.amount) || 0;
-  let label = "Other", memberDr = 0, memberCr = 0;
-  // Loan interest income (1020) is checked FIRST so an accrual such as
-  // Dr 1011 Loans / Cr 1020 appears as a "Loan interest" row instead of being
-  // swallowed by the loan row.
-  if (dr === ACC.LOAN_INT || cr === ACC.LOAN_INT) {
+  const text = String(t.description || "");
+  const isReversal = /revers|waiv/i.test(text);
+  let label = "Other", memberDr = 0, memberCr = 0, interestCharged = 0;
+  let loanEffect = (LOAN_SIDE.has(dr) ? amt : 0) - (LOAN_SIDE.has(cr) ? amt : 0);
+
+  if (dr === ACC.INT_RECEIVABLE || cr === ACC.INT_RECEIVABLE) {
     label = "Loan interest";
-    if (cr === ACC.LOAN_INT) {
-      // Income earned: charged to the member if booked against the loan/receivable,
-      // otherwise it was paid in (cash/bank/etc.).
-      if (LOAN_SIDE.has(dr)) memberDr = amt; else memberCr = amt;
+    if (dr === ACC.INT_RECEIVABLE) { memberDr = amt; interestCharged = amt; } // charged: loan goes up
+    else { memberCr = amt; if (dr === ACC.LOAN_INT || isReversal) interestCharged = -amt; } // paid or reversed
+  }
+  else if (dr === ACC.PEN_RECEIVABLE || cr === ACC.PEN_RECEIVABLE) {
+    label = "Loan penalty";
+    if (dr === ACC.PEN_RECEIVABLE) memberDr = amt; else memberCr = amt;
+  }
+  else if (dr === ACC.LOAN_INT || cr === ACC.LOAN_INT) {
+    label = "Loan interest";
+    if (dr === ACC.LOAN_INT) { // income reversed or waived
+      memberCr = amt; interestCharged = -amt;
+      if (!LOAN_SIDE.has(cr)) loanEffect -= amt;
+    } else if (LOAN_SIDE.has(dr)) { // charged against the loan
+      memberDr = amt; interestCharged = amt;
+    } else if (/charge|accru/i.test(text) && !isReversal && !/paid|payment|received/i.test(text)
+               && ![1007, 1008, 1009].includes(dr)) {
+      // A charge where the member was recorded on the income line only.
+      memberDr = amt; interestCharged = amt; loanEffect += amt;
     } else {
-      memberCr = amt; // income reversed / waived: reduces what the member owes
+      memberCr = amt; // interest paid in (cash, bank, etc.)
     }
   }
   else if (dr === ACC.SAVINGS || cr === ACC.SAVINGS) { label = "Savings"; if (dr === ACC.SAVINGS) memberDr = amt; else memberCr = amt; }
   else if (dr === ACC.SHARES || cr === ACC.SHARES) { label = "Shares"; if (dr === ACC.SHARES) memberDr = amt; else memberCr = amt; }
-  else if (dr === ACC.LOANS || cr === ACC.LOANS) { label = "Loan"; if (dr === ACC.LOANS) memberDr = amt; else memberCr = amt; }
+  else if (LOAN_SIDE.has(dr) || LOAN_SIDE.has(cr)) { label = "Loan"; if (LOAN_SIDE.has(dr)) memberDr = amt; else memberCr = amt; }
   else if (cr === ACC.SAV_INT || dr === ACC.SAV_INT) { label = "Savings interest"; memberCr = cr === ACC.SAV_INT ? amt : 0; memberDr = dr === ACC.SAV_INT ? amt : 0; }
-  return { label, memberDr, memberCr };
+  return { label, memberDr, memberCr, loanEffect, interestCharged };
+}
+
+// When a journal stores its two sides as separate rows, the 1020 income row is
+// only the other half of the 1101 row. Drop it so the charge is not counted twice.
+function dropIncomeContra(rows) {
+  const receivable = rows.filter((t) =>
+    [t.debit_account_id, t.credit_account_id].some((id) => Number(id) === ACC.INT_RECEIVABLE));
+  return rows.filter((t) => {
+    const dr = Number(t.debit_account_id) || 0;
+    const cr = Number(t.credit_account_id) || 0;
+    const incomeOnly = (cr === ACC.LOAN_INT && !LOAN_SIDE.has(dr) && ![1007, 1008, 1009].includes(dr)) ||
+      (dr === ACC.LOAN_INT && !LOAN_SIDE.has(cr));
+    if (!incomeOnly || !t.journal_no) return true;
+    return !receivable.some((r) => r.journal_no === t.journal_no &&
+      (!t.member_no || Number(r.amount) === Number(t.amount)));
+  });
 }
 
 export default function AdminMemberStatement() {
@@ -132,14 +164,15 @@ export default function AdminMemberStatement() {
         seen.add(k);
         return true;
       });
-      merged.sort((a, b) =>
+      const rows = dropIncomeContra(merged);
+      rows.sort((a, b) =>
         String(a.date || "").localeCompare(String(b.date || "")) ||
         String(a.created_at || "").localeCompare(String(b.created_at || "")) ||
         (Number(a.cod) || 0) - (Number(b.cod) || 0));
 
-      setCounts({ direct: direct.length, linked: linked.length, total: merged.length });
+      setCounts({ direct: direct.length, linked: linked.length, total: rows.length });
       setMember(m || null);
-      setLedger(merged.map((t) => ({ ...t, amount: Number(t.amount || 0), ...classify(t) })));
+      setLedger(rows.map((t) => ({ ...t, amount: Number(t.amount || 0), ...classify(t) })));
       if (!m) setResult({ ok: false, text: `No member found with number ${no}. Showing ledger rows only.` });
     } catch (err) {
       setResult({ ok: false, text: `Failed to load statement: ${err.message || err}` });
@@ -165,12 +198,8 @@ export default function AdminMemberStatement() {
     if (dr === ACC.SAVINGS) a.savings -= amt;
     if (cr === ACC.SHARES) a.shares += amt;
     if (dr === ACC.SHARES) a.shares -= amt;
-    if (dr === ACC.LOANS) a.loans += amt;
-    if (cr === ACC.LOANS) a.loans -= amt;
-    // 1020 is income: a credit = interest charged to / paid by the member.
-    // It must NOT touch the loan balance; the loan side of the entry (1011) does that.
-    if (cr === ACC.LOAN_INT) a.loan_interest += amt;
-    if (dr === ACC.LOAN_INT) a.loan_interest -= amt;
+    a.loans += t.loanEffect;
+    a.loan_interest += t.interestCharged;
     if (cr === ACC.SAV_INT) { a.savings += amt; a.savings_interest += amt; }
     if (dr === ACC.SAV_INT) { a.savings -= amt; a.savings_interest -= amt; }
     return a;
