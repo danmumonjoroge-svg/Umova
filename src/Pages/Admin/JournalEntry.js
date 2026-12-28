@@ -136,6 +136,22 @@ const freeJournalId = async (first) => {
   throw new Error("Could not find a free journal number. Enter a Reference and try again.");
 };
 
+// The ledger is the source of truth, so read back what was actually stored for
+// each member line. Returns a warning, or "" when everything is there.
+const checkLedger = async (reference, sent) => {
+  const { data, error } = await supabase.from("general_ledger").select("*").eq("journal_no", reference);
+  if (error) return "The ledger could not be read back to check it.";
+  const missing = sent.filter((l) => l.member_no).filter((l) => !data.some((r) =>
+    r.member_no === l.member_no &&
+    Number(l.debit ? r.debit_account_id : r.credit_account_id) === l.account_id &&
+    Math.abs(Number(r.amount) - (l.debit || l.credit)) < 0.005));
+  if (!missing.length) return "";
+  const stored = data.map((r) =>
+    `[member ${r.member_no || "none"}, Dr ${r.debit_account_id || "none"}, Cr ${r.credit_account_id || "none"}, ` +
+    `account ${r.account_id || "none"}, ${money(r.amount)}]`).join(" ");
+  return `The ledger did not store the member line as entered. Stored rows: ${stored || "none"}`;
+};
+
 // Each ledger row can carry a debit account, a credit account, or both.
 const ledgerLines = (rows) =>
   rows.flatMap((row) => {
@@ -450,17 +466,18 @@ export default function JournalEntry() {
         }
         const reference = typed || (await freeJournalId(header.journal_id));
 
+        const sent = lines.map((line) => ({
+          account_id: Number(line.account_id),
+          debit: Number(line.debit_amount || 0),
+          credit: Number(line.credit_amount || 0),
+          member_no: line.member_no || null,
+          description: line.narration || header.purpose.trim(),
+        }));
         await postJournalToEngine({
           reference,
           description: header.purpose.trim(),
           date: header.posting_date,
-          lines: lines.map((line) => ({
-            account_id: Number(line.account_id),
-            debit: Number(line.debit_amount || 0),
-            credit: Number(line.credit_amount || 0),
-            member_no: line.member_no || null,
-            description: line.narration || header.purpose.trim(),
-          })),
+          lines: sent,
         });
 
         if (savedDraft?.header.journal_id === header.journal_id) {
@@ -469,7 +486,10 @@ export default function JournalEntry() {
         }
         resetEntry();
         await loadHistory();
-        setNotice({ type: "ok", text: `Posted ${reference} to the ledger.`, journal: reference });
+        const warning = await checkLedger(reference, sent);
+        setNotice(warning
+          ? { type: "warn", text: `Posted ${reference}, but check it. ${warning}`, journal: reference }
+          : { type: "ok", text: `Posted ${reference} to the ledger.`, journal: reference });
       } catch (error) {
         console.error("Failed to post journal", error);
         fail(`Not posted: ${error.message || error}. Check History before trying again.`);

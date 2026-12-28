@@ -5,14 +5,14 @@ import {
   Page, SectionCard, Field, KpiCard, PrimaryButton, SecondaryButton,
   EmptyState, LoadingState, kes,
 } from "./AdminUI";
+import { accountSides, interestSide, dropIncomeContra, LOAN_SIDE } from "./interestSide";
 import "./MemberStatements.css";
 
-// Account ids used by the statement (same ids the PDF uses).
-const ACC = { SAVINGS: 1018, SHARES: 1012, LOANS: 1011, LOAN_INT: 1020, SAV_INT: 1006,
-  INT_RECEIVABLE: 1101, PEN_RECEIVABLE: 1102 };
+// Account codes used by the statement.
+const ACC = { SAVINGS: 1018, SHARES: 1012, LOANS: 1011, SAV_INT: 1006 };
 
-// What the member owes on loans: principal, interest and penalties.
-const LOAN_SIDE = new Set([ACC.LOANS, 1101, 1102, 1103]);
+// Shown on screen so you can tell which version of this page is running.
+const RULES_VERSION = "v3";
 
 const PAGE = 1000;   // Supabase caps a response at 1000 rows → always page.
 const CHUNK = 150;   // journal numbers per .in() request (keeps URL short).
@@ -36,59 +36,19 @@ const refOf = (t) => t.reference_no || t.journal_no || t.reference || "";
 // Debit/credit shown from the member's point of view on each row.
 // loanEffect: change to what the member owes. interestCharged: interest added (or taken back).
 function classify(t) {
-  const dr = Number(t.debit_account_id) || 0;
-  const cr = Number(t.credit_account_id) || 0;
+  const dr = t.debit_account_id || 0;
+  const cr = t.credit_account_id || 0;
   const amt = Number(t.amount) || 0;
-  const text = String(t.description || "");
-  const isReversal = /revers|waiv/i.test(text);
-  let label = "Other", memberDr = 0, memberCr = 0, interestCharged = 0;
-  let loanEffect = (LOAN_SIDE.has(dr) ? amt : 0) - (LOAN_SIDE.has(cr) ? amt : 0);
+  const interest = interestSide(dr, cr, amt, t.description);
+  if (interest) return interest;
 
-  if (dr === ACC.INT_RECEIVABLE || cr === ACC.INT_RECEIVABLE) {
-    label = "Loan interest";
-    if (dr === ACC.INT_RECEIVABLE) { memberDr = amt; interestCharged = amt; } // charged: loan goes up
-    else { memberCr = amt; if (dr === ACC.LOAN_INT || isReversal) interestCharged = -amt; } // paid or reversed
-  }
-  else if (dr === ACC.PEN_RECEIVABLE || cr === ACC.PEN_RECEIVABLE) {
-    label = "Loan penalty";
-    if (dr === ACC.PEN_RECEIVABLE) memberDr = amt; else memberCr = amt;
-  }
-  else if (dr === ACC.LOAN_INT || cr === ACC.LOAN_INT) {
-    label = "Loan interest";
-    if (dr === ACC.LOAN_INT) { // income reversed or waived
-      memberCr = amt; interestCharged = -amt;
-      if (!LOAN_SIDE.has(cr)) loanEffect -= amt;
-    } else if (LOAN_SIDE.has(dr)) { // charged against the loan
-      memberDr = amt; interestCharged = amt;
-    } else if (/charge|accru/i.test(text) && !isReversal && !/paid|payment|received/i.test(text)
-               && ![1007, 1008, 1009].includes(dr)) {
-      // A charge where the member was recorded on the income line only.
-      memberDr = amt; interestCharged = amt; loanEffect += amt;
-    } else {
-      memberCr = amt; // interest paid in (cash, bank, etc.)
-    }
-  }
-  else if (dr === ACC.SAVINGS || cr === ACC.SAVINGS) { label = "Savings"; if (dr === ACC.SAVINGS) memberDr = amt; else memberCr = amt; }
+  let label = "Other", memberDr = 0, memberCr = 0;
+  const loanEffect = (LOAN_SIDE.has(dr) ? amt : 0) - (LOAN_SIDE.has(cr) ? amt : 0);
+  if (dr === ACC.SAVINGS || cr === ACC.SAVINGS) { label = "Savings"; if (dr === ACC.SAVINGS) memberDr = amt; else memberCr = amt; }
   else if (dr === ACC.SHARES || cr === ACC.SHARES) { label = "Shares"; if (dr === ACC.SHARES) memberDr = amt; else memberCr = amt; }
   else if (LOAN_SIDE.has(dr) || LOAN_SIDE.has(cr)) { label = "Loan"; if (LOAN_SIDE.has(dr)) memberDr = amt; else memberCr = amt; }
   else if (cr === ACC.SAV_INT || dr === ACC.SAV_INT) { label = "Savings interest"; memberCr = cr === ACC.SAV_INT ? amt : 0; memberDr = dr === ACC.SAV_INT ? amt : 0; }
-  return { label, memberDr, memberCr, loanEffect, interestCharged };
-}
-
-// When a journal stores its two sides as separate rows, the 1020 income row is
-// only the other half of the 1101 row. Drop it so the charge is not counted twice.
-function dropIncomeContra(rows) {
-  const receivable = rows.filter((t) =>
-    [t.debit_account_id, t.credit_account_id].some((id) => Number(id) === ACC.INT_RECEIVABLE));
-  return rows.filter((t) => {
-    const dr = Number(t.debit_account_id) || 0;
-    const cr = Number(t.credit_account_id) || 0;
-    const incomeOnly = (cr === ACC.LOAN_INT && !LOAN_SIDE.has(dr) && ![1007, 1008, 1009].includes(dr)) ||
-      (dr === ACC.LOAN_INT && !LOAN_SIDE.has(cr));
-    if (!incomeOnly || !t.journal_no) return true;
-    return !receivable.some((r) => r.journal_no === t.journal_no &&
-      (!t.member_no || Number(r.amount) === Number(t.amount)));
-  });
+  return { label, memberDr, memberCr, loanEffect, interestCharged: 0 };
 }
 
 export default function AdminMemberStatement() {
@@ -120,6 +80,9 @@ export default function AdminMemberStatement() {
         .from("loan_account").select("*").eq("member_no", no)
         .order("disbursed_at", { ascending: false });
       setLoans(loanAccounts || []);
+
+      const { data: chart } = await supabase.from("chart_of_accounts").select("id, account_code");
+      const codes = Object.fromEntries((chart || []).map((a) => [a.id, a.account_code]));
 
       const dateFilter = (q) => {
         if (fromDate) q = q.gte("date", fromDate);
@@ -164,7 +127,10 @@ export default function AdminMemberStatement() {
         seen.add(k);
         return true;
       });
-      const rows = dropIncomeContra(merged);
+      const rows = dropIncomeContra(merged.map((t) => {
+        const { dr, cr } = accountSides(t, codes);
+        return { ...t, debit_account_id: dr || null, credit_account_id: cr || null };
+      }));
       rows.sort((a, b) =>
         String(a.date || "").localeCompare(String(b.date || "")) ||
         String(a.created_at || "").localeCompare(String(b.created_at || "")) ||
@@ -294,7 +260,7 @@ export default function AdminMemberStatement() {
             </SectionCard>
           )}
 
-          <SectionCard title="Transactions" subtitle={`${shown.length} of ${ledger.length} entries${ledger.length ? ` · latest posting ${ledger[ledger.length - 1].date}` : ""}${counts ? ` · ${counts.direct} by member no, ${counts.linked} via journals` : ""}`}>
+          <SectionCard title="Transactions" subtitle={`${shown.length} of ${ledger.length} entries${ledger.length ? ` · latest posting ${ledger[ledger.length - 1].date}` : ""}${counts ? ` · ${counts.direct} by member no, ${counts.linked} via journals` : ""} · rules ${RULES_VERSION}`}>
             <div className="ms-filters">
               <Field label="Type">
                 <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
@@ -326,7 +292,13 @@ export default function AdminMemberStatement() {
                       <td data-label="Date">{t.date}</td>
                       <td data-label="Ref">{refOf(t)}</td>
                       <td data-label="Type">{t.label}</td>
-                      <td data-label="Description">{t.description}</td>
+                      <td data-label="Description">{t.description}
+                        {!t.memberDr && !t.memberCr && (
+                          <small style={{ display: "block" }}>
+                            Not recognised: Dr {t.debit_account_id || "none"}, Cr {t.credit_account_id || "none"}, account {t.account_id || "none"}
+                          </small>
+                        )}
+                      </td>
                       <td data-label="Debit" className="num ms-dr">{t.memberDr ? kes(t.memberDr) : "—"}</td>
                       <td data-label="Credit" className="num ms-cr">{t.memberCr ? kes(t.memberCr) : "—"}</td>
                       <td data-label="Amount" className="num"><b>{kes(t.amount)}</b></td>

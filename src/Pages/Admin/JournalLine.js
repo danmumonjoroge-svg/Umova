@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { Fragment, useEffect, useState, useMemo, useCallback } from "react";
 import { supabase } from "../../supabaseClient";
 
 export default function JournalList() {
@@ -17,18 +17,37 @@ export default function JournalList() {
       maximumFractionDigits: 2,
     });
 
+  const [accounts, setAccounts] = useState({});
+
+  const accountName = useCallback(
+    (id) => (id == null ? "—" : accounts[id] || `Account ${id}`),
+    [accounts]
+  );
+
   const loadJournal = useCallback(async () => {
     setLoading(true);
 
-    const { data, error } = await supabase
-      .from("general_ledger")
-      .select("*")
-      .order("date", { ascending: false });
+    // Read in pages: one request returns at most 1000 rows.
+    const rows = [];
+    for (;;) {
+      const { data, error } = await supabase
+        .from("general_ledger")
+        .select("*")
+        .order("date", { ascending: false })
+        .order("cod", { ascending: false })
+        .range(rows.length, rows.length + 999);
+      if (error) {
+        setLoading(false);
+        return alert(error.message);
+      }
+      if (!data.length) break;
+      rows.push(...data);
+    }
 
+    const { data: chart } = await supabase.from("chart_of_accounts").select("id, account_code, name");
+    setAccounts(Object.fromEntries((chart || []).map((a) => [a.id, `${a.account_code} · ${a.name}`])));
+    setJournal(rows);
     setLoading(false);
-
-    if (error) return alert(error.message);
-    setJournal(data || []);
   }, []);
 
   useEffect(() => {
@@ -39,7 +58,7 @@ export default function JournalList() {
     const q = search.toLowerCase();
 
     return journal.filter((j) =>
-      `${j.description || ""} ${j.member_no || ""} ${j.reference || ""}`
+      `${j.description || ""} ${j.member_no || ""} ${j.journal_no || ""} ${j.reference_no || ""} ${j.reference || ""}`
         .toLowerCase()
         .includes(q)
     );
@@ -60,7 +79,7 @@ export default function JournalList() {
   };
 
   const selectAllVisible = () => {
-    const ids = paginated.map((j) => j.id);
+    const ids = paginated.map((j) => j.cod);
     const allSelected = ids.every((id) => selectedRows.includes(id));
 
     if (allSelected) {
@@ -70,46 +89,33 @@ export default function JournalList() {
     }
   };
 
-  const exportCSV = () => {
-    const rows = [
-      [
-        "Date",
-        "Reference",
-        "Member",
-        "Description",
-        "Debit",
-        "Credit",
-        "Amount",
-      ],
-    ];
+  const refOf = (j) => j.journal_no || j.reference_no || j.reference || "";
 
+  const exportCSV = () => {
+    const cell = (v) => {
+      let t = String(v ?? "");
+      if (typeof v !== "number" && /^[=+\-@]/.test(t)) t = `'${t}`;
+      return `"${t.replace(/"/g, '""')}"`;
+    };
     const source =
       selectedRows.length > 0
-        ? filtered.filter((j) => selectedRows.includes(j.id))
+        ? filtered.filter((j) => selectedRows.includes(j.cod))
         : filtered;
+    const rows = [
+      ["Date", "Journal no", "Member", "Description", "Debit account", "Credit account", "Amount"],
+      ...source.map((j) => [
+        j.date, refOf(j), j.member_no, j.description,
+        accountName(j.debit_account_id), accountName(j.credit_account_id), Number(j.amount || 0),
+      ]),
+    ];
 
-    source.forEach((j) => {
-      rows.push([
-        j.date,
-        j.reference,
-        j.member_no,
-        j.description,
-        j.debit_account_id,
-        j.credit_account_id,
-        j.amount,
-      ]);
-    });
-
-    const csv = rows.map((r) => r.join(",")).join("\n");
-
+    const csv = rows.map((r) => r.map(cell).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
-
     const a = document.createElement("a");
     a.href = url;
     a.download = `journal_export_${Date.now()}.csv`;
     a.click();
-
     URL.revokeObjectURL(url);
   };
 
@@ -175,87 +181,51 @@ export default function JournalList() {
               <th className="p-2 text-left">Ref</th>
               <th className="p-2 text-left">Member</th>
               <th className="p-2 text-left">Description</th>
+              <th className="p-2 text-left">Debit account</th>
+              <th className="p-2 text-left">Credit account</th>
               <th className="p-2 text-right">Amount</th>
             </tr>
           </thead>
 
           <tbody>
-            {paginated.map((j) => (
-              <>
-                <tr
-                  key={j.id}
-                  className="border-t hover:bg-gray-50 cursor-pointer"
-                >
-                  <td className="p-2">
-                    <input
-                      type="checkbox"
-                      checked={selectedRows.includes(j.id)}
-                      onChange={() => toggleSelect(j.id)}
-                    />
-                  </td>
-
-                  <td className="p-2" onClick={() =>
-                    setExpanded(expanded === j.id ? null : j.id)
-                  }>
-                    {j.date}
-                  </td>
-
-                  <td className="p-2" onClick={() =>
-                    setExpanded(expanded === j.id ? null : j.id)
-                  }>
-                    {j.reference}
-                  </td>
-
-                  <td className="p-2">{j.member_no}</td>
-
-                  <td className="p-2">{j.description}</td>
-
-                  <td className="p-2 text-right font-bold">
-                    KES {format(j.amount)}
-                  </td>
-                </tr>
-
-                {expanded === j.id && (
-                  <tr>
-                    <td colSpan="6" className="bg-gray-50 p-4">
-                      <div className="grid grid-cols-3 gap-3 text-sm">
-
-                        <div>
-                          <p className="font-bold text-green-700">Debit Account</p>
-                          <p>{j.debit_account_id}</p>
-                        </div>
-
-                        <div>
-                          <p className="font-bold text-red-700">Credit Account</p>
-                          <p>{j.credit_account_id}</p>
-                        </div>
-
-                        <div>
-                          <p className="font-bold">Status</p>
-                          <p>{j.status || "posted"}</p>
-                        </div>
-
-                        <div>
-                          <p className="font-bold">Reference</p>
-                          <p>{j.reference}</p>
-                        </div>
-
-                        <div>
-                          <p className="font-bold">Created</p>
-                          <p>{j.created_at}</p>
-                        </div>
-
-                        <div>
-                          <p className="font-bold">Amount</p>
-                          <p>KES {format(j.amount)}</p>
-                        </div>
-
-                      </div>
+            {paginated.map((j) => {
+              const toggle = () => setExpanded(expanded === j.cod ? null : j.cod);
+              return (
+                <Fragment key={j.cod}>
+                  <tr className="border-t hover:bg-gray-50 cursor-pointer">
+                    <td className="p-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedRows.includes(j.cod)}
+                        onChange={() => toggleSelect(j.cod)}
+                      />
                     </td>
+                    <td className="p-2" onClick={toggle}>{j.date}</td>
+                    <td className="p-2" onClick={toggle}>{refOf(j)}</td>
+                    <td className="p-2">{j.member_no}</td>
+                    <td className="p-2">{j.description}</td>
+                    <td className="p-2">{accountName(j.debit_account_id)}</td>
+                    <td className="p-2">{accountName(j.credit_account_id)}</td>
+                    <td className="p-2 text-right font-bold">KES {format(j.amount)}</td>
                   </tr>
-                )}
-              </>
-            ))}
+
+                  {expanded === j.cod && (
+                    <tr>
+                      <td colSpan="8" className="bg-gray-50 p-4">
+                        <div className="grid grid-cols-3 gap-3 text-sm">
+                          <div><p className="font-bold">Status</p><p>{j.reversed ? "REVERSED" : j.status || "PENDING"}</p></div>
+                          <div><p className="font-bold">Line</p><p>{j.line_no ?? "—"}</p></div>
+                          <div><p className="font-bold">Account column</p><p>{j.account_id ?? "—"}</p></div>
+                          <div><p className="font-bold">Loan</p><p>{j.loan_id || "—"}</p></div>
+                          <div><p className="font-bold">Reference</p><p>{j.reference_no || j.reference || "—"}</p></div>
+                          <div><p className="font-bold">Created</p><p>{j.created_at}</p></div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
