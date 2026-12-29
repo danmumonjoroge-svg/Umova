@@ -2,19 +2,37 @@ import jsPDF from "jspdf";
 import logo from "../asset/logo/umovalogo.png";
 import { savePdf } from "./saveFile";
 
+// The amounts in the ledger rows (memberDr, memberCr, loanEffect) are worked out by
+// MemberStatements.js, so the PDF always agrees with the screen.
 const ACC = {
   SAVINGS: 1018,
   SHARES: 1012,
-  LOANS: 1011,
-
-  // interest control accounts
-  LOAN_INTEREST: 1020,
-  INTEREST_INCOME: 1005,
-  CASH_BOOK: 1007,
   SAVINGS_INTEREST: 1006,
 };
 
 const n = (v) => Number(v || 0);
+
+// How one ledger row changes an account where a credit increases the balance.
+const change = (t, accounts) =>
+  (accounts.includes(Number(t.credit_account_id)) ? n(t.amount) : 0) -
+  (accounts.includes(Number(t.debit_account_id)) ? n(t.amount) : 0);
+
+const isLoanRow = (t) => String(t.label || "").startsWith("Loan") || n(t.loanEffect) !== 0;
+
+const SECTIONS = {
+  savings: {
+    includes: (t) => change(t, [ACC.SAVINGS, ACC.SAVINGS_INTEREST]) !== 0,
+    effect: (t) => change(t, [ACC.SAVINGS, ACC.SAVINGS_INTEREST]),
+  },
+  loans: {
+    includes: isLoanRow,
+    effect: (t) => n(t.loanEffect),
+  },
+  shares: {
+    includes: (t) => change(t, [ACC.SHARES]) !== 0,
+    effect: (t) => change(t, [ACC.SHARES]),
+  },
+};
 
 const format = (v) =>
   n(v).toLocaleString(undefined, {
@@ -103,51 +121,11 @@ export const generateStatementPDF = async (member, ledger = []) => {
   drawMemberInfo();
 
   // ================= SUMMARY =================
-  let savingsBal = 0;
-  let sharesBal = 0;
-  let loanBal = 0;
-
-  ledger.forEach((t) => {
-    const amt = n(t.amount);
-
-    // SAVINGS
-    if (Number(t.credit_account_id) === ACC.SAVINGS) savingsBal += amt;
-    if (Number(t.debit_account_id) === ACC.SAVINGS) savingsBal -= amt;
-
-    // SAVINGS INTEREST
-    if (Number(t.credit_account_id) === ACC.SAVINGS_INTEREST)
-      savingsBal += amt;
-
-    if (Number(t.debit_account_id) === ACC.SAVINGS_INTEREST)
-      savingsBal -= amt;
-
-    // SHARES
-    if (Number(t.credit_account_id) === ACC.SHARES) sharesBal += amt;
-    if (Number(t.debit_account_id) === ACC.SHARES) sharesBal -= amt;
-
-    // LOANS PRINCIPAL
-    if (Number(t.debit_account_id) === ACC.LOANS) loanBal += amt;
-    if (Number(t.credit_account_id) === ACC.LOANS) loanBal -= amt;
-
-    // ================= FIXED INTEREST FLOW =================
-
-    // Interest charged: Dr 1020 / Cr 1005 (income)
-    if (Number(t.debit_account_id) === ACC.LOAN_INTEREST) {
-      loanBal += amt;
-    }
-
-    // Interest income is NOT part of loan balance
-    if (Number(t.credit_account_id) === ACC.INTEREST_INCOME) {
-      // ignore in loan balance (income account)
-    }
-
-    // Interest repayment: Dr 1007 / Cr 1020
-    if (Number(t.credit_account_id) === ACC.LOAN_INTEREST) {
-      loanBal -= amt;
-    }
-  });
-
-  loanBal = Math.abs(loanBal);
+  const total = (section) =>
+    ledger.reduce((sum, t) => sum + SECTIONS[section].effect(t), 0);
+  const savingsBal = total("savings");
+  const sharesBal = total("shares");
+  const loanBal = total("loans");
 
   // ================= SUMMARY BOX =================
   const drawSummary = () => {
@@ -206,19 +184,10 @@ export const generateStatementPDF = async (member, ledger = []) => {
   };
 
   // ================= ACCOUNT ENGINE =================
-  const renderAccount = (title, acc, color) => {
+  const renderAccount = (title, section, color) => {
+    const { includes, effect } = SECTIONS[section];
     const rows = ledger
-      .filter(
-        (t) =>
-          Number(t.debit_account_id) === acc ||
-          Number(t.credit_account_id) === acc ||
-          (acc === ACC.LOANS &&
-            Number(t.debit_account_id) === ACC.LOAN_INTEREST) ||
-          (acc === ACC.LOANS &&
-            Number(t.credit_account_id) === ACC.LOAN_INTEREST) ||
-          (acc === ACC.SAVINGS &&
-            Number(t.credit_account_id) === ACC.SAVINGS_INTEREST)
-      )
+      .filter(includes)
       .sort((a, b) => new Date(a.date) - new Date(b.date));
 
     if (!rows.length) return;
@@ -236,74 +205,31 @@ export const generateStatementPDF = async (member, ledger = []) => {
         checkPage(ROW_HEIGHT);
 
         const t = rows[index];
-        const amt = n(t.amount);
+        const move = effect(t);
+        balance += move;
 
-        let debit = "-";
-        let credit = "-";
+        let dr = 0;
+        let cr = 0;
+        if (section === "loans") {
+          // Loan rows carry their own side. Others (e.g. savings used to repay) follow the effect.
+          if (String(t.label || "").startsWith("Loan")) {
+            dr = n(t.memberDr);
+            cr = n(t.memberCr);
+          } else if (move > 0) dr = move;
+          else cr = -move;
+        } else if (move > 0) cr = move;
+        else dr = -move;
 
-        // ================= LOANS =================
-        if (acc === ACC.LOANS) {
-          if (Number(t.debit_account_id) === ACC.LOANS) {
-            balance += amt;
-            debit = format(amt);
-          }
-
-          if (Number(t.credit_account_id) === ACC.LOANS) {
-            balance -= amt;
-            credit = format(amt);
-          }
-
-          // INTEREST charged (1020 → income 1005)
-          if (Number(t.debit_account_id) === ACC.LOAN_INTEREST) {
-            balance += amt;
-            debit = `INT ${format(amt)}`;
-          }
-
-          // INTEREST repayment (1007 → 1020)
-          if (Number(t.credit_account_id) === ACC.LOAN_INTEREST) {
-            balance -= amt;
-            credit = `INT REP ${format(amt)}`;
-          }
-        }
-
-        // ================= SAVINGS =================
-        if (acc === ACC.SAVINGS) {
-          if (Number(t.credit_account_id) === ACC.SAVINGS) {
-            balance += amt;
-            credit = format(amt);
-          }
-
-          if (Number(t.debit_account_id) === ACC.SAVINGS) {
-            balance -= amt;
-            debit = format(amt);
-          }
-
-          if (Number(t.credit_account_id) === ACC.SAVINGS_INTEREST) {
-            balance += amt;
-            credit = `INT ${format(amt)}`;
-          }
-        }
-
-        // ================= SHARES =================
-        if (acc === ACC.SHARES) {
-          if (Number(t.credit_account_id) === ACC.SHARES) {
-            balance += amt;
-            credit = format(amt);
-          }
-
-          if (Number(t.debit_account_id) === ACC.SHARES) {
-            balance -= amt;
-            debit = format(amt);
-          }
-        }
+        const debit = dr ? format(dr) : "-";
+        const credit = cr ? format(cr) : "-";
 
         doc.text(String(t.date || ""), 14, y);
-        doc.text(String(t.description || "-"), 45, y);
+        doc.text(doc.splitTextToSize(String(t.description || "-"), 52)[0], 45, y);
 
         doc.text(debit, 120, y, { align: "right" });
         doc.text(credit, 150, y, { align: "right" });
 
-        doc.text(format(Math.abs(balance)), 190, y, {
+        doc.text(format(balance), 190, y, {
           align: "right",
         });
 
@@ -324,16 +250,16 @@ export const generateStatementPDF = async (member, ledger = []) => {
 
     doc.setFont("helvetica", "bold");
     doc.text("TOTAL BALANCE", 14, y);
-    doc.text(format(Math.abs(balance)), 190, y, {
+    doc.text(format(balance), 190, y, {
       align: "right",
     });
 
     y += 12;
   };
 
-  renderAccount("SAVINGS ACCOUNT", ACC.SAVINGS, COLORS.savings);
-  renderAccount("LOAN ACCOUNT", ACC.LOANS, COLORS.loans);
-  renderAccount("SHARE CAPITAL ACCOUNT", ACC.SHARES, COLORS.shares);
+  renderAccount("SAVINGS ACCOUNT", "savings", COLORS.savings);
+  renderAccount("LOAN ACCOUNT", "loans", COLORS.loans);
+  renderAccount("SHARE CAPITAL ACCOUNT", "shares", COLORS.shares);
 
   drawFooter();
 
