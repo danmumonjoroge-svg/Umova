@@ -448,6 +448,14 @@ export default function JournalEntry() {
     if (charges.length && lines.some((l) => codeOf(l.account_id) === INTEREST_INCOME && l.member_no)) {
       return `Remove the member from the ${INTEREST_INCOME} income line. It belongs on the ${INTEREST_RECEIVABLE} line only.`;
     }
+    // Stop an interest charge being posted the wrong way round or to the wrong account.
+    if (/interest.*charge|charge.*interest/i.test(header.purpose) && !/revers|waiv|paid|payment/i.test(header.purpose)) {
+      const debits = lines.filter((l) => Number(l.debit_amount) > 0).map((l) => codeOf(l.account_id));
+      const credits = lines.filter((l) => Number(l.credit_amount) > 0).map((l) => codeOf(l.account_id));
+      if (debits.some((c) => c !== INTEREST_RECEIVABLE) || credits.some((c) => c !== INTEREST_INCOME)) {
+        return `An interest charge must debit ${INTEREST_RECEIVABLE} and credit ${INTEREST_INCOME}. Use "Fill interest charge".`;
+      }
+    }
     if (!debitTotal || !creditTotal) return "A journal needs a debit line and a credit line.";
     if (difference !== 0) return `Not balanced. Difference: ${money(Math.abs(difference))}.`;
     return "";

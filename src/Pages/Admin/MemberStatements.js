@@ -12,7 +12,7 @@ import "./MemberStatements.css";
 const ACC = { SAVINGS: 1018, SHARES: 1012, LOANS: 1011, SAV_INT: 1006 };
 
 // Shown on screen so you can tell which version of this page is running.
-const RULES_VERSION = "v3";
+const RULES_VERSION = "v4";
 
 const PAGE = 1000;   // Supabase caps a response at 1000 rows → always page.
 const CHUNK = 150;   // journal numbers per .in() request (keeps URL short).

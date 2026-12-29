@@ -36,11 +36,14 @@ export function interestSide(dr, cr, amount, description = "") {
   if (cr === RECEIVABLE) return out("Loan interest", 0, amount, dr === INCOME || isReversal ? -amount : 0);
   if (dr === PENALTY) return out("Loan penalty", amount, 0);
   if (cr === PENALTY) return out("Loan penalty", 0, amount);
+  if (dr === INCOME && MONEY.includes(cr)) return out("Loan interest", amount, 0, 0); // receipt reversed
   if (dr === INCOME) { // income reversed or waived
     return out("Loan interest", 0, amount, -amount, LOAN_SIDE.has(cr) ? loanEffect : loanEffect - amount);
   }
   if (cr === INCOME) {
     if (LOAN_SIDE.has(dr)) return out("Loan interest", amount, 0, amount);
+    // Reversal of an entry that debited income: the amount goes back on the loan.
+    if (isReversal && !MONEY.includes(dr)) return out("Loan interest", amount, 0, amount, loanEffect + amount);
     // A charge where the member was recorded on the income line only.
     if (/charge|accru/i.test(text) && !isReversal && !/paid|payment|received/i.test(text) && !MONEY.includes(dr)) {
       return out("Loan interest", amount, 0, amount, loanEffect + amount);
