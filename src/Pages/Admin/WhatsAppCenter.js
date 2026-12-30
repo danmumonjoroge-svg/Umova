@@ -6,6 +6,7 @@ import { supabase } from "../../supabaseClient";
 
 // Business engines (unchanged contracts)
 import { generateMemberStatement } from "../../services/generateMemberStatement";
+import { loadStatementLedger } from "./statementLedger";
 import { generateReceiptPDF } from "../../services/receiptService";
 import { uploadPDFToStorage } from "../../services/documentService";
 import { pushToOutbox } from "../../services/outboxService";
@@ -161,7 +162,9 @@ export default function WhatsAppCenter() {
       let body = message;
 
       if (action === "statement") {
-        const blob = await generateMemberStatement(selectedMember, ledger);
+        // Same figures as the Member Statements page.
+        const { rows } = await loadStatementLedger(selectedMember.member_no);
+        const blob = await generateMemberStatement(selectedMember, rows);
         const url = await uploadPDFToStorage(blob, `statements/${selectedMember.member_no}_${Date.now()}.pdf`);
         body = body.replace(STATEMENT_LINK, url);
       }

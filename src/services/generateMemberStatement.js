@@ -20,12 +20,30 @@ const money = (v) => {
 
 /* =====================================================
    ACCOUNT GROUPS
+   The ledger rows come from statementLedger.js, which works out
+   memberDr, memberCr and loanEffect the same way as the screen.
 ===================================================== */
 
+// How one row changes an account where a credit increases the balance.
+const change = (r, accounts) =>
+  (accounts.includes(Number(r.credit_account_id)) ? Number(r.amount || 0) : 0) -
+  (accounts.includes(Number(r.debit_account_id)) ? Number(r.amount || 0) : 0);
+
+const isLoan = (r) => String(r.label || "").startsWith("Loan");
+
 const ACCOUNT_GROUPS = {
-  savings: [1018],
-  shares: [1012],
-  loans: [1011, 1020]
+  savings: {
+    includes: (r) => change(r, [1018, 1006]) !== 0,
+    effect: (r) => change(r, [1018, 1006]),
+  },
+  shares: {
+    includes: (r) => change(r, [1012]) !== 0,
+    effect: (r) => change(r, [1012]),
+  },
+  loans: {
+    includes: (r) => isLoan(r) || Number(r.loanEffect || 0) !== 0,
+    effect: (r) => Number(r.loanEffect || 0),
+  },
 };
 
 /* =====================================================
@@ -38,6 +56,21 @@ const TITLES = {
   loans: "Loan Account"
 };
 
+// The logo file is far larger than it prints. Shrink it so the PDF opens quickly on phones.
+const smallLogo = (src, px = 320) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = px;
+      canvas.height = Math.round((px * img.height) / img.width);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
 /* =====================================================
    GENERATE MEMBER STATEMENT
 ===================================================== */
@@ -47,7 +80,8 @@ export const generateMemberStatement = async (
   ledger = []
 ) => {
 
-  const doc = new jsPDF();
+  const doc = new jsPDF({ compress: true });
+  const logoImage = await smallLogo(logo);
 
   /* =====================================================
      COLORS
@@ -87,14 +121,9 @@ export const generateMemberStatement = async (
      LOGO
   ===================================================== */
 
-  doc.addImage(
-    logo,
-    "PNG",
-    12,
-    7,
-    24,
-    24
-  );
+  if (logoImage) {
+    doc.addImage(logoImage, "PNG", 12, 7, 24, 24);
+  }
 
   /* =====================================================
      TITLE
@@ -191,25 +220,13 @@ export const generateMemberStatement = async (
   ===================================================== */
 
   Object.entries(ACCOUNT_GROUPS)
-    .forEach(([group, codes]) => {
+    .forEach(([group, { includes, effect }]) => {
 
       /* =====================================================
          FILTER ROWS
       ===================================================== */
 
-      const rows = ledger.filter((r) => {
-
-        const credit =
-          Number(r.credit_account_id);
-
-        const debit =
-          Number(r.debit_account_id);
-
-        return (
-          codes.includes(credit) ||
-          codes.includes(debit)
-        );
-      });
+      const rows = ledger.filter(includes);
 
       if (rows.length === 0) return;
 
@@ -262,118 +279,35 @@ export const generateMemberStatement = async (
 
       const body = rows.map((r) => {
 
-        const amount =
-          Number(r.amount || 0);
+        const move = effect(r);
+        running += move;
 
-        const credit =
-          Number(r.credit_account_id);
-
-        const debit =
-          Number(r.debit_account_id);
-
-        let type = "";
-
-        let debitAmount = "";
-        let creditAmount = "";
-
-        /* =====================================================
-           TYPE
-        ===================================================== */
-
-        if (
-          credit === 1011 ||
-          debit === 1011
-        ) {
-          type = "Loan Account";
-        }
-
-        if (
-          credit === 1020 ||
-          debit === 1020
-        ) {
-          type = "Loan Interest";
-        }
-
-        if (
-          credit === 1018 ||
-          debit === 1018
-        ) {
-          type = "Savings";
-        }
-
-        if (
-          credit === 1012 ||
-          debit === 1012
-        ) {
-          type = "Shares";
-        }
-
-        /* =====================================================
-           LOAN LOGIC
-        ===================================================== */
+        let dr = 0;
+        let cr = 0;
 
         if (group === "loans") {
-
-          /*
-            DISBURSEMENT
-            increases balance
-          */
-
-          if (
-            debit === 1011 ||
-            debit === 1020
-          ) {
-
-            debitAmount =
-              money(amount);
-
-            running += amount;
-
+          // Loan rows carry their own side. Others follow the effect on the balance.
+          if (isLoan(r)) {
+            dr = Number(r.memberDr || 0);
+            cr = Number(r.memberCr || 0);
+          } else if (move > 0) {
+            dr = move;
           } else {
-
-            /*
-              REPAYMENT
-              reduces balance
-            */
-
-            creditAmount =
-              money(amount);
-
-            running -= amount;
+            cr = -move;
           }
-
+        } else if (move > 0) {
+          cr = move;
         } else {
-
-          /*
-            SAVINGS / SHARES
-          */
-
-          if (
-            debit === 1018 ||
-            debit === 1012
-          ) {
-
-            debitAmount =
-              money(amount);
-
-            running -= amount;
-
-          } else {
-
-            creditAmount =
-              money(amount);
-
-            running += amount;
-          }
+          dr = -move;
         }
 
         return [
           r.date || "",
           r.receipt_no || "",
-          type,
+          r.label || "",
           r.description || "",
-          debitAmount,
-          creditAmount,
+          dr ? money(dr) : "",
+          cr ? money(cr) : "",
           money(running)
         ];
       });
