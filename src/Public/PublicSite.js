@@ -1,6 +1,6 @@
 // src/Public/PublicSite.js
 //
-// Umova homepage: hero, four solutions side by side, Umova Market, "Why Umova?" and footer.
+// Umova homepage: hero, four solutions, Umova Market, "Why Umova?" and footer.
 // Product routes and sign-in links still come from PRODUCTS in PublicShared.js.
 // Styling lives in PublicLandingHome.css (every class is prefixed "um-").
 
@@ -15,18 +15,26 @@ import chamaPhoto from "../asset/home/chama.jpg";
 import financePhoto from "../asset/home/finance.jpg";
 import marketPhoto from "../asset/home/market.jpg";
 import { PRODUCTS, usePageScroll } from "./PublicShared";
-import { useSitePhotos } from "./sitePhotos";
 
-// Fill this in when the page exists. While it is empty the button shows
-// "coming soon" and does nothing.
-const MARKET_PATH = "";
+// Umova Market is its own site, so this is its full web address. Set REACT_APP_MARKET_URL
+// in Vercel to change it without editing this file.
+const MARKET_PATH = process.env.REACT_APP_MARKET_URL || "https://umova-market.vercel.app";
+
+// Fill these in when the pages exist. While a path is empty the item shows
+// but does nothing, so visitors never land on a broken page.
+const FOOTER_LINKS = [
+  { label: "About", to: "" },
+  { label: "Contact", to: "" },
+  { label: "Privacy Policy", to: "" },
+  { label: "Terms of Use", to: "" },
+];
 
 // Homepage order and wording. "key" matches PRODUCTS in PublicShared.js.
 const SOLUTIONS = [
-  { key: "school", name: "Elimu", tag: "Schools", photo: elimuPhoto, icon: "school", text: "Manage admissions, attendance, exams and fees." },
-  { key: "pos", name: "My Business", tag: "Sales & stock", photo: businessPhoto, icon: "shop", text: "Take control of your business." },
-  { key: "chama", name: "Chama", tag: "Group savings", photo: chamaPhoto, icon: "group", text: "Save together, grow together." },
-  { key: "financial", name: "Finance", tag: "Save & borrow", photo: financePhoto, icon: "bank", text: "Build your financial future." },
+  { key: "school", name: "Elimu", photo: elimuPhoto, icon: "school", text: "Manage learners, attendance, examinations and fees." },
+  { key: "pos", name: "My Business", photo: businessPhoto, icon: "shop", text: "Manage sales, stock and customers." },
+  { key: "chama", name: "Chama", photo: chamaPhoto, icon: "group", text: "Manage groups, contributions and member loans." },
+  { key: "financial", name: "Finance", photo: financePhoto, icon: "bank", text: "Save, borrow and manage your finances." },
 ];
 
 const REASONS = [
@@ -73,8 +81,11 @@ const Brand = () => (
 );
 
 // A link when the page exists, otherwise plain (inactive) text.
+// Full web addresses (https://...) leave this app, so they use a plain <a>.
 const MaybeLink = ({ to, className, children }) =>
-  to ? (
+  /^https?:\/\//i.test(to) ? (
+    <a href={to} className={className}>{children}</a>
+  ) : to ? (
     <Link to={to} className={className}>{children}</Link>
   ) : (
     <span className={`${className || ""} is-soon`} title="Coming soon">{children}</span>
@@ -82,7 +93,8 @@ const MaybeLink = ({ to, className, children }) =>
 
 export default function PublicSite() {
   usePageScroll();
-  const photos = useSitePhotos(); // uploaded pictures replace the built-in ones
+
+  const showSolutions = () => document.getElementById("solutions")?.scrollIntoView({ behavior: "smooth" });
 
   return (
     <div className="um-root">
@@ -92,7 +104,7 @@ export default function PublicSite() {
         </header>
 
         <main>
-          <section className={`um-hero ${photos.hero ? "um-hero--custom" : ""}`}>
+          <section className="um-hero">
             <div className="um-hero-copy">
               <h1>
                 <span>One Platform.</span>
@@ -100,9 +112,12 @@ export default function PublicSite() {
                 <span className="um-gold">Greater Possibilities.</span>
               </h1>
               <p>Tools to manage your business, school, group and financial future.</p>
+              <button type="button" className="um-btn um-btn-gold" onClick={showSolutions}>
+                Explore Umova Solutions <Arrow />
+              </button>
             </div>
             <div className="um-hero-photo">
-              <img src={photos.hero || heroPhoto} alt="Two adults and two pupils looking at a phone together" width="1683" height="1134" />
+              <img src={heroPhoto} alt="A teacher, pupils, a shopkeeper, a trader and a professional looking at a tablet together" width="1212" height="840" />
             </div>
             <svg className="um-swoosh" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
               <path d="M0 10C30 22 60 44 100 39V40H0z" fill="#fff" />
@@ -112,13 +127,14 @@ export default function PublicSite() {
 
           <section id="solutions" className="um-solutions" aria-labelledby="um-solutions-title">
             <h2 id="um-solutions-title" className="um-ruled">Our Solutions</h2>
+            <p className="um-lead">Solutions for different needs, connected by one ecosystem.</p>
             <div className="um-grid">
               {SOLUTIONS.map((s) => {
                 const product = PRODUCTS.find((p) => p.key === s.key);
                 return (
                   <article key={s.key} className="um-card">
                     <div className="um-card-photo">
-                      <img src={photos[s.key] || s.photo} alt="" loading="lazy" />
+                      <img src={s.photo} alt="" loading="lazy" />
                       <svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
                         <path d="M0 18Q50-8 100 18V20H0z" fill="#fff" />
                         <path d="M0 18Q50-8 100 18" fill="none" stroke="#6aab2e" strokeWidth="5" vectorEffect="non-scaling-stroke" />
@@ -126,11 +142,8 @@ export default function PublicSite() {
                     </div>
                     <span className="um-badge"><Glyph name={s.icon} /></span>
                     <h3>{s.name}</h3>
-                    <p className="um-tag">{s.tag}</p>
-                    <p className="um-desc">{s.text}</p>
-                    <Link to={product.route} className="um-btn um-btn-green" >
-                      Explore {s.name} <Arrow />
-                    </Link>
+                    <p>{s.text}</p>
+                    <Link to={product.route} className="um-btn um-btn-green">Explore {s.name} <Arrow /></Link>
                     <Link to={product.loginRoute} className="um-btn um-btn-line" aria-label={`Login to ${s.name}`}>Login</Link>
                   </article>
                 );
@@ -147,7 +160,7 @@ export default function PublicSite() {
                 {MARKET_PATH ? <>Visit Umova Market <Arrow /></> : "Umova Market coming soon"}
               </MaybeLink>
             </div>
-            <img src={photos.market || marketPhoto} alt="" loading="lazy" />
+            <img src={marketPhoto} alt="" loading="lazy" />
           </section>
 
           <section className="um-why" aria-labelledby="um-why-title">
@@ -174,10 +187,26 @@ export default function PublicSite() {
             <p className="um-motto">Your Growth. Our Priority.</p>
           </div>
           <svg className="um-footer-wave" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 14C30 24 65 12 100 2" fill="none" stroke="#f9c513" strokeWidth="5" vectorEffect="non-scaling-stroke" />
+            <path d="M0 14C30 24 65 12 100 2" fill="none" stroke="#f9c513" strokeWidth="6" vectorEffect="non-scaling-stroke" />
           </svg>
+          <nav aria-label="Company">
+            {FOOTER_LINKS.map((l) => (
+              <MaybeLink key={l.label} to={l.to}>{l.label}</MaybeLink>
+            ))}
+          </nav>
+          <small>© {new Date().getFullYear()} Umova. All rights reserved.</small>
         </footer>
       </div>
+
+      {/* phones: one-tap sign in, always in reach */}
+      <nav className="um-tabbar" aria-label="Login">
+        {SOLUTIONS.map((s) => (
+          <Link key={s.key} to={PRODUCTS.find((p) => p.key === s.key).loginRoute}>
+            <Glyph name={s.icon} />
+            {s.name}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }
