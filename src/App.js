@@ -17,6 +17,7 @@ import PublicLanding  from "./Public/PublicLanding";    // /product/:key: landin
 import PublicSavingsInfo    from "./Public/PublicSavingsInfo";
 import PublicLoansInfo      from "./Public/PublicLoansInfo";
 import PublicMembershipInfo from "./Public/PublicMembershipInfo";
+import SitePhotosAdmin      from "./Public/SitePhotosAdmin";      // upload the public-site photos
 
 import DashboardMain from "./components/Dashboard/DashboardMain";
 import MemberHome    from "./components/Dashboard/MemberHome";   // app-style home (replaces DashboardHome; that file can stay on disk)
@@ -422,6 +423,7 @@ function App() {
             <Route path="pos-requests" element={<AdminPOSRequests />} />
             <Route path="umova-links" element={<AdminUmovaLinks />} />
             <Route path="market-admin" element={<AdminMarketAdmin />} />
+            <Route path="site-photos" element={<SitePhotosAdmin />} />
             <Route path="chama" element={<AdminChama />} />
             <Route path="elimu" element={<AdminElimu />} />
             <Route path="elimu/schools" element={<AdminElimuSchools />} />

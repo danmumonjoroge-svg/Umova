@@ -17,6 +17,7 @@ import logo from "../asset/logo/umovalogo.png";
 import { supabase } from "../supabaseClient";
 import { parseVideo } from "../utils/storyVideo";
 import { PRODUCTS, Icon, img, usePageScroll } from "./PublicShared";
+import { useSitePhotos } from "./sitePhotos";
 
 // ---------- small icon set for the feature cards (inline SVG) ----------
 const G = {
@@ -132,6 +133,7 @@ const CONTENT = {
 export default function PublicLanding() {
   usePageScroll();
   const { key } = useParams();
+  const photos = useSitePhotos();
   useEffect(() => { window.scrollTo(0, 0); }, [key]);
 
   // Financial only: member stories written in Admin > Member Stories (table member_stories). If none load, the section stays hidden.
@@ -181,7 +183,7 @@ export default function PublicLanding() {
             </div>
           </div>
           <div className="pl-hero-media">
-            <img src={img(p.image, 900)} alt="" width="900" height="600" decoding="async" />
+            <img src={photos[key] || img(p.image, 900)} alt="" width="900" height="600" decoding="async" />
             <span className="pl-badge"><Icon name={p.icon} />{p.title}</span>
           </div>
         </section>
