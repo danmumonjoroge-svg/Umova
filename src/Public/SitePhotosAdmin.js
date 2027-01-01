@@ -5,6 +5,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../supabaseClient";
+import { SectionCard, SecondaryButton, StatusBadge, EmptyState, LoadingState } from "../Pages/Admin/AdminUI";
+import "../Pages/Admin/AdminPages.css";
 import "./SitePhotosAdmin.css";
 
 const BUCKET = "site-photos";
@@ -89,29 +91,33 @@ export default function SitePhotosAdmin() {
   };
 
   return (
-    <div className="sp-root">
-      <Link to="/">View homepage</Link>
-      <h1>Site photos</h1>
-      {allowed === null && <p>Checking your access...</p>}
+    <div className="up-page">
+      <p className="up-lead">
+        Choose the pictures visitors see on the public homepage. <Link to="/">View homepage</Link>
+      </p>
+      {allowed === null && <LoadingState message="Checking your access..." />}
       {allowed === false && (
-        <p>This account can't change the photos yet. Add it as a site editor (see supabase/site_photos.sql).</p>
+        <SectionCard>
+          <EmptyState title="You can't change the photos yet" message="Add this account as a site editor (see supabase/site_photos.sql)." />
+        </SectionCard>
       )}
       {allowed && (
-        <ul>
+        <div className="sp-grid">
           {SLOTS.map(({ slot, name, size }) => (
-            <li key={slot}>
-              <h2>{name}</h2>
-              {rows[slot] ? <img src={rows[slot].url} alt={`Current ${name}`} /> : <div className="sp-empty">Built-in picture</div>}
-              <p>Best size: {size} or larger</p>
-              <label className={busy ? "is-busy" : ""}>
-                {busy === slot ? "Please wait..." : "Choose photo"}
-                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!busy} onChange={(e) => { upload(slot, e.target.files[0]); e.target.value = ""; }} />
-              </label>
-              {rows[slot] && <button type="button" disabled={!!busy} onClick={() => reset(slot)}>Use built-in</button>}
-              {notes[slot] && <p role="status" className={notes[slot].bad ? "sp-bad" : "sp-good"}>{notes[slot].text}</p>}
-            </li>
+            <SectionCard key={slot} title={name} subtitle={`Best size: ${size} or larger`}
+              actions={<StatusBadge tone={rows[slot] ? "success" : "neutral"}>{rows[slot] ? "Your photo" : "Built-in"}</StatusBadge>}>
+              {rows[slot] ? <img className="sp-photo" src={rows[slot].url} alt={`Current ${name}`} /> : <div className="sp-photo sp-empty">Built-in picture</div>}
+              <div className="sp-actions">
+                <label className={`ua-btn ua-btn-primary ua-btn-block sp-upload ${busy ? "is-busy" : ""}`}>
+                  {busy === slot ? "Please wait..." : "Choose photo"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!busy} onChange={(e) => { upload(slot, e.target.files[0]); e.target.value = ""; }} />
+                </label>
+                {rows[slot] && <SecondaryButton block disabled={!!busy} onClick={() => reset(slot)}>Use built-in</SecondaryButton>}
+              </div>
+              {notes[slot] && <p role="status" className={notes[slot].bad ? "sp-note sp-bad" : "sp-note sp-good"}>{notes[slot].text}</p>}
+            </SectionCard>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

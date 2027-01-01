@@ -1,21 +1,16 @@
-.sp-root { background: #fff; border-radius: 14px; max-width: 900px; margin: 0 auto; padding: 20px 14px 40px; font-family: "Montserrat", "Segoe UI", system-ui, sans-serif; color: #10231a; }
-.sp-root h1 { color: #05502c; font-size: 26px; margin: 12px 0; }
-.sp-root h2 { color: #05502c; font-size: 16px; margin: 0 0 8px; }
-.sp-root a { color: #05502c; font-weight: 700; }
-.sp-root ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.sp-root li { border: 1px solid #dbe8cc; border-radius: 14px; padding: 12px; background: #fff; }
-.sp-root li img, .sp-empty { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
-.sp-empty { display: grid; place-items: center; background: #eef6e6; font-size: 13px; }
-.sp-root li p { font-size: 12.5px; margin: 8px 0; }
-.sp-root label, .sp-root button { display: block; width: 100%; box-sizing: border-box; min-height: 44px; padding: 12px; border-radius: 999px; font: 700 14px/1.3 inherit; font-family: inherit; text-align: center; cursor: pointer; }
-.sp-root label { position: relative; background: #05502c; color: #fff; }
-.sp-root label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.sp-root label:focus-within { outline: 3px solid #f9c513; }
-.sp-root label.is-busy { opacity: .6; }
-.sp-root button { margin-top: 8px; background: #fff; color: #05502c; border: 1.5px solid #05502c; font-size: 14px; }
-.sp-root .sp-good { color: #05502c; font-weight: 700; }
-.sp-root .sp-bad { color: #a8432a; font-weight: 700; }
-/* App.css styles every button and input; keep those rules out of this page */
-.sp-root input { margin: 0; padding: 0; }
-.sp-root button:hover { background: #eef6e6; }
-.sp-root button:disabled { background: #fff; color: #05502c; opacity: .6; }
+/* Site Photos page. Cards, buttons and badges come from umova-theme.css (ua-*),
+   page layout from AdminPages.css (up-*). Only the photo grid lives here. */
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.sp-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--umova-radius-sm); }
+.sp-empty { display: grid; place-items: center; background: var(--umova-soft-green); color: var(--umova-muted); font-size: 13px; }
+.sp-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+
+/* the "Choose photo" button is a label with an invisible file input over it */
+.sp-actions .sp-upload { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; margin: 0; cursor: pointer; }
+.sp-upload input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.sp-upload:focus-within { outline: 3px solid var(--umova-gold); outline-offset: 2px; }
+.sp-upload.is-busy { opacity: .6; cursor: default; }
+
+.sp-note { margin: 8px 0 0; font-size: 13px; font-weight: 600; }
+.sp-good { color: var(--umova-emerald); }
+.sp-bad { color: #a8432a; }

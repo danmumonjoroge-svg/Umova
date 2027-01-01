@@ -2,7 +2,7 @@ import {
   Home, Users, CreditCard, FileText, BarChart3, Settings as SettingsIcon,
   DollarSign, BookOpen, TrendingUp, Activity, Store, Building2, ClipboardList,
   Lock, Package, Wallet, Landmark, MoreHorizontal, GraduationCap, LifeBuoy,
-  MessageSquare, Camera, Link2, ShieldCheck, Scale, CalendarClock, UserCheck, Percent,
+  MessageSquare, Camera, Image as ImageIcon, Link2, ShieldCheck, Scale, CalendarClock, UserCheck, Percent,
 } from "lucide-react";
 
 // Single source of truth for Admin navigation. Every `to` is an existing
@@ -100,11 +100,12 @@ export const NAV = [
       { label: "Elimu Team", to: "elimu/team", icon: Users, desc: "Who may use Elimu management", approverOnly: true },
     ],
   },
+  { key: "site-photos", label: "Site Photos", icon: ImageIcon, to: "site-photos", approverOnly: true, desc: "Photos on the public homepage" },
   { key: "settings", label: "Settings", icon: SettingsIcon, to: "settings", desc: "System settings" },
 ];
 
 // What the "More" tab lists.
-export const MORE_KEYS = ["members", "accounting", "reports", "pos", "erplinks", "chama", "elimu", "settings"];
+export const MORE_KEYS = ["members", "accounting", "reports", "pos", "erplinks", "chama", "elimu", "site-photos", "settings"];
 
 export const MORE_MODULE = { key: "more", label: "More", icon: MoreHorizontal };
 
