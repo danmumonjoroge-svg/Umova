@@ -116,3 +116,14 @@
 /* an uploaded top photo keeps the same shape, and the curve runs the full width */
 .um-hero--custom .um-hero-photo img { aspect-ratio: 561 / 378; object-fit: cover; }
 .um-hero--custom .um-swoosh { width: 100%; }
+
+/* Explore and Login sit on the same line in all four cards: the text takes up the spare height,
+   and both buttons have room for two lines. */
+.um-root .um-card .um-btn { min-height: 48px; flex: none; }
+
+/* hero button */
+.um-root .um-btn-gold { display: inline-block; margin-top: 2.5%; background: var(--um-gold); color: var(--um-deep); cursor: pointer; text-shadow: none; font-size: clamp(9.5px, 2.2vw, 17px); padding: clamp(5px, 1vw, 10px) clamp(9px, 2vw, 22px); }
+
+/* footer links and copyright */
+.um-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin-top: 8px; font-size: clamp(11px, 1.6vw, 14px); font-weight: 600; }
+.um-footer small { display: block; margin-top: 8px; text-align: center; font-size: 11px; opacity: .75; }

@@ -142,7 +142,7 @@ export default function PublicSite() {
                     </div>
                     <span className="um-badge"><Glyph name={s.icon} /></span>
                     <h3>{s.name}</h3>
-                    <p>{s.text}</p>
+                    <p className="um-desc">{s.text}</p>
                     <Link to={product.route} className="um-btn um-btn-green">Explore {s.name} <Arrow /></Link>
                     <Link to={product.loginRoute} className="um-btn um-btn-line" aria-label={`Login to ${s.name}`}>Login</Link>
                   </article>
@@ -189,7 +189,7 @@ export default function PublicSite() {
           <svg className="um-footer-wave" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 14C30 24 65 12 100 2" fill="none" stroke="#f9c513" strokeWidth="6" vectorEffect="non-scaling-stroke" />
           </svg>
-          <nav aria-label="Company">
+          <nav className="um-footer-links" aria-label="Company">
             {FOOTER_LINKS.map((l) => (
               <MaybeLink key={l.label} to={l.to}>{l.label}</MaybeLink>
             ))}
@@ -197,16 +197,6 @@ export default function PublicSite() {
           <small>© {new Date().getFullYear()} Umova. All rights reserved.</small>
         </footer>
       </div>
-
-      {/* phones: one-tap sign in, always in reach */}
-      <nav className="um-tabbar" aria-label="Login">
-        {SOLUTIONS.map((s) => (
-          <Link key={s.key} to={PRODUCTS.find((p) => p.key === s.key).loginRoute}>
-            <Glyph name={s.icon} />
-            {s.name}
-          </Link>
-        ))}
-      </nav>
     </div>
   );
 }
