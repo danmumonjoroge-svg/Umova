@@ -15,6 +15,7 @@ import chamaPhoto from "../asset/home/chama.jpg";
 import financePhoto from "../asset/home/finance.jpg";
 import marketPhoto from "../asset/home/market.jpg";
 import { PRODUCTS, usePageScroll } from "./PublicShared";
+import { useSitePhotos } from "./sitePhotos";
 
 // Umova Market is its own site, so this is its full web address. Set REACT_APP_MARKET_URL
 // in Vercel to change it without editing this file.
@@ -93,6 +94,7 @@ const MaybeLink = ({ to, className, children }) =>
 
 export default function PublicSite() {
   usePageScroll();
+  const photos = useSitePhotos(); // pictures uploaded on the Site Photos page replace the built-in ones
 
   const showSolutions = () => document.getElementById("solutions")?.scrollIntoView({ behavior: "smooth" });
 
@@ -104,7 +106,7 @@ export default function PublicSite() {
         </header>
 
         <main>
-          <section className="um-hero">
+          <section className={`um-hero ${photos.hero ? "um-hero--custom" : ""}`}>
             <div className="um-hero-copy">
               <h1>
                 <span>One Platform.</span>
@@ -117,7 +119,7 @@ export default function PublicSite() {
               </button>
             </div>
             <div className="um-hero-photo">
-              <img src={heroPhoto} alt="A teacher, pupils, a shopkeeper, a trader and a professional looking at a tablet together" width="1212" height="840" />
+              <img src={photos.hero || heroPhoto} alt="A teacher, pupils, a shopkeeper, a trader and a professional looking at a tablet together" width="1212" height="840" />
             </div>
             <svg className="um-swoosh" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
               <path d="M0 10C30 22 60 44 100 39V40H0z" fill="#fff" />
@@ -134,7 +136,7 @@ export default function PublicSite() {
                 return (
                   <article key={s.key} className="um-card">
                     <div className="um-card-photo">
-                      <img src={s.photo} alt="" loading="lazy" />
+                      <img src={photos[s.key] || s.photo} alt="" loading="lazy" />
                       <svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
                         <path d="M0 18Q50-8 100 18V20H0z" fill="#fff" />
                         <path d="M0 18Q50-8 100 18" fill="none" stroke="#6aab2e" strokeWidth="5" vectorEffect="non-scaling-stroke" />
@@ -160,7 +162,7 @@ export default function PublicSite() {
                 {MARKET_PATH ? <>Visit Umova Market <Arrow /></> : "Umova Market coming soon"}
               </MaybeLink>
             </div>
-            <img src={marketPhoto} alt="" loading="lazy" />
+            <img src={photos.market || marketPhoto} alt="" loading="lazy" />
           </section>
 
           <section className="um-why" aria-labelledby="um-why-title">
