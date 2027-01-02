@@ -12,6 +12,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import "./PublicLanding.css";
+import ProductExplore from "./ProductExplore";
 
 import logo from "../asset/logo/umovalogo.png";
 import { supabase } from "../supabaseClient";
@@ -142,14 +143,15 @@ export default function PublicLanding() {
     if (key !== "financial") return undefined;
     let live = true;
     // Newer stories can carry a video link (video_url). If that column is not in the database yet, load without it.
-    const base = "id, name, title, story, image_url";
-    const load = (cols) => supabase.from("member_stories").select(cols).order("created_at", { ascending: false }).limit(6);
-    load(`${base}, video_url`)
-      .then((r) => (r.error ? load(base) : r))
-      .then(({ data, error }) => { if (live && !error && Array.isArray(data)) setStories(data); })
+    const base = "*";
+    const load = (cols) => supabase.from("member_stories").select(cols).order("created_at", { ascending: false });
+    load(base)
+      .then(({ data, error }) => { if (live && !error && Array.isArray(data)) setStories(data.filter((s) => (s.product || "financial") === "financial").slice(0, 6)); })
       .catch(() => {});
     return () => { live = false; };
   }, [key]);
+
+  if (["chama", "pos", "school"].includes(key)) return <ProductExplore key={key} page={key} />;
 
   const p = PRODUCTS.find((x) => x.key === key);
   const c = CONTENT[key];

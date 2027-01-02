@@ -45,12 +45,11 @@ export const NAV = [
     ],
   },
   {
-    key: "members", label: "Members", icon: Users, blurb: "Members, statements, messaging and stories",
+    key: "members", label: "Members", icon: Users, blurb: "Members, statements and messaging",
     children: [
       { label: "Members", to: "members", icon: Users, desc: "Register and manage" },
       { label: "Member Statements", to: "member-statements", icon: FileText, desc: "Statements and PDFs" },
       { label: "WhatsApp Center", to: "whatsapp-center", icon: MessageSquare, desc: "Send statements, receipts and loan notices" },
-      { label: "Member Stories", to: "stories", icon: Camera, desc: "Publish success stories with photo and video" },
     ],
   },
   {
@@ -100,12 +99,13 @@ export const NAV = [
       { label: "Elimu Team", to: "elimu/team", icon: Users, desc: "Who may use Elimu management", approverOnly: true },
     ],
   },
+  { key: "stories", label: "Stories & Videos", icon: Camera, to: "stories", desc: "Financial, Chama, POS and Elimu stories" },
   { key: "site-photos", label: "Site Photos", icon: ImageIcon, to: "site-photos", approverOnly: true, desc: "Photos on the public homepage" },
   { key: "settings", label: "Settings", icon: SettingsIcon, to: "settings", desc: "System settings" },
 ];
 
 // What the "More" tab lists.
-export const MORE_KEYS = ["members", "accounting", "reports", "pos", "erplinks", "chama", "elimu", "site-photos", "settings"];
+export const MORE_KEYS = ["members", "accounting", "reports", "pos", "erplinks", "chama", "elimu", "stories", "site-photos", "settings"];
 
 export const MORE_MODULE = { key: "more", label: "More", icon: MoreHorizontal };
 

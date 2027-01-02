@@ -395,6 +395,7 @@ function App() {
           <Route path="payments" element={<AdminPayments />} />
           <Route path="settings" element={<AdminSettings />} />
           <Route path="stories" element={<AdminStoryDashboard />} />
+          <Route path="stories/:product" element={<AdminStoryDashboard />} />
           <Route path="whatsapp-center" element={<AdminWhatsAppCenter />} />
 
           {/* Workspace hubs — the bottom tab bar (Money, Loans, More) and the

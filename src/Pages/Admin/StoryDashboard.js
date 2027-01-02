@@ -1,331 +1,216 @@
-import React, { useEffect, useState } from "react";
-import {
-  createStory,
-  updateStory,
-  deleteStory,
-} from "../../services/storyService";
-
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { createStory, updateStory, deleteStory } from "../../services/storyService";
 import { supabase } from "../../supabaseClient";
 import { parseVideo } from "../../utils/storyVideo";
+import {
+  SectionCard, PrimaryButton, SecondaryButton, StatusBadge, EmptyState,
+  LoadingState, ConfirmDialog, Banner, Tabs,
+} from "./AdminUI";
+import { Field } from "./AdminForm";
+import "./AdminPages.css";
 import "./StoryDashboard.css";
 
+// One upload page, separate stories and videos for each system: /admin/stories/<key>
+const PRODUCTS = [
+  { key: "financial", label: "Financial" },
+  { key: "chama", label: "Chama" },
+  { key: "pos", label: "POS" },
+  { key: "school", label: "Elimu" },
+];
+const MAX_MB = 50;
+const EMPTY = { id: null, name: "", title: "", story: "" };
+const productOf = (s) => s.product || "financial";
+
 export default function StoryDashboard() {
-  const [stories, setStories] = useState([]);
+  const navigate = useNavigate();
+  const { product } = useParams();
+  const current = PRODUCTS.find((p) => p.key === product) || PRODUCTS[0];
 
-  const [form, setForm] = useState({
-    id: null,
-    name: "",
-    title: "",
-    story: "",
-  });
-
-  // Optional video: a YouTube / Vimeo link, or a direct .mp4 link. Saved in member_stories.video_url.
-  const [videoUrl, setVideoUrl] = useState("");
-  const video = parseVideo(videoUrl);
-
-  const [file, setFile] = useState(null);
+  const [stories, setStories] = useState(null); // null = loading
+  const [form, setForm] = useState(EMPTY);
+  const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoFile, setVideoFile] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [result, setResult] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
+  const [round, setRound] = useState(0); // remounts the file inputs so they clear
 
-  const [editMode, setEditMode] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const video = parseVideo(videoUrl);
+  const shown = (stories || []).filter((s) => productOf(s) === current.key);
+  const editing = form.id !== null;
+  const fail = (text) => setResult({ ok: false, text });
 
-  /* ================= FETCH ================= */
-  const fetchStories = async () => {
-    const { data, error } = await supabase
-      .from("member_stories")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!error) setStories(data || []);
-  };
-
-  useEffect(() => {
-    fetchStories();
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from("member_stories").select("*").order("created_at", { ascending: false });
+    if (error) setResult({ ok: false, text: `Could not load stories: ${error.message}` });
+    setStories(data || []);
   }, []);
 
-  /* ================= INPUT ================= */
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  };
+  useEffect(() => { load(); }, [load]);
 
-  const handleFile = (e) => {
-    const f = e.target.files[0];
-    setFile(f);
-
-    if (f) {
-      setPreview(URL.createObjectURL(f));
-    }
-  };
-
-  /* ================= RESET ================= */
   const reset = () => {
-    setForm({ id: null, name: "", title: "", story: "" });
-    setFile(null);
-    setPreview(null);
-    setVideoUrl("");
-    setEditMode(false);
+    setForm(EMPTY); setPhoto(null); setPreview(null); setVideoUrl(""); setVideoFile(null);
+    setRound((r) => r + 1);
+  };
+  const openTab = (key) => {
+    if (busy) return;
+    reset(); setResult(null);
+    navigate(`/admin/stories/${key}`, { replace: true });
+  };
+  const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const pickPhoto = (e) => {
+    const f = e.target.files[0] || null;
+    setPhoto(f);
+    setPreview(f ? URL.createObjectURL(f) : stories?.find((s) => s.id === form.id)?.image_url || null);
   };
 
-  /* ================= VIDEO LINK =================
-     The story itself (text + photo) is still saved by storyService, exactly as before. The video link is saved
-     next to it with one small extra update, so storyService does not have to change. */
-  const saveVideoLink = async (id, url) => {
-    const { error } = await supabase
-      .from("member_stories")
-      .update({ video_url: url ? url.trim() : null })
-      .eq("id", id);
-    if (error) throw error;
+  const pickVideo = (e) => {
+    const f = e.target.files[0] || null;
+    if (f && f.size > MAX_MB * 1024 * 1024) {
+      fail(`That video is over ${MAX_MB} MB. Shorten it, or put it on YouTube and paste the link.`);
+      e.target.value = "";
+      setVideoFile(null);
+      return;
+    }
+    setResult(null);
+    setVideoFile(f);
   };
 
-  /* ================= CREATE ================= */
-  const handleCreate = async () => {
+  const uploadVideo = async () => {
+    const ext = videoFile.name.split(".").pop().toLowerCase();
+    const path = `${current.key}/${Date.now()}.${ext}`;
+    const bucket = supabase.storage.from("story-videos");
+    const { error } = await bucket.upload(path, videoFile, { contentType: videoFile.type });
+    if (error) throw new Error(`Video upload failed: ${error.message}`);
+    return bucket.getPublicUrl(path).data.publicUrl;
+  };
+
+  const save = async () => {
+    if (!form.name.trim() || !form.title.trim() || !form.story.trim()) return fail("Enter the name, title and story first.");
+    if (videoUrl.trim() && !video && !videoFile) return fail("That video link is not supported.");
+    setBusy(videoFile ? "Uploading video…" : "Saving…");
+    setResult(null);
     try {
-      setLoading(true);
+      // upload first, so a failed upload leaves the form as it was
+      const link = videoFile ? await uploadVideo() : videoUrl.trim();
+      const fields = { file: photo, name: form.name, title: form.title, story: form.story };
+      let { id } = form;
 
-      await createStory({
-        file,
-        name: form.name,
-        title: form.title,
-        story: form.story,
-      });
-
-      // attach the video link to the story that was just created (newest story with this name and title)
-      if (videoUrl.trim()) {
-        try {
-          const { data: made } = await supabase
-            .from("member_stories")
-            .select("id")
-            .eq("name", form.name)
-            .eq("title", form.title)
-            .order("created_at", { ascending: false })
-            .limit(1);
-          if (made && made[0]) await saveVideoLink(made[0].id, videoUrl);
-        } catch (err) {
-          alert("The story was saved, but its video link could not be. Make sure the video_url column exists (see the SQL note), then edit the story and save again.\n\n" + (err.message || ""));
-        }
+      if (editing) {
+        await updateStory({ ...fields, id, existingImage: stories.find((s) => s.id === id)?.image_url });
+      } else {
+        await createStory(fields);
+        const { data, error } = await supabase.from("member_stories").select("id")
+          .eq("name", form.name).eq("title", form.title).order("created_at", { ascending: false }).limit(1);
+        if (error || !data?.[0]) throw new Error("The story was created but could not be found. Check the list before trying again.");
+        id = data[0].id;
+        setForm((f) => ({ ...f, id })); // a retry now updates instead of creating a copy
       }
 
-      await fetchStories();
+      const { error } = await supabase.from("member_stories")
+        .update({ product: current.key, video_url: link || null }).eq("id", id);
+      if (error) throw new Error(`Story saved, but its system and video were not: ${error.message}`);
+
       reset();
+      setResult({ ok: true, text: `Saved to the ${current.label} page.` });
     } catch (err) {
-      alert("CREATE FAILED: " + err.message);
+      fail(err.message);
     } finally {
-      setLoading(false);
+      await load();
+      setBusy("");
     }
   };
 
-  /* ================= EDIT ================= */
   const startEdit = (s) => {
-    setForm({
-      id: s.id,
-      name: s.name,
-      title: s.title,
-      story: s.story,
-    });
-
+    reset(); setResult(null);
+    setForm({ id: s.id, name: s.name || "", title: s.title || "", story: s.story || "" });
     setPreview(s.image_url);
     setVideoUrl(s.video_url || "");
-    setEditMode(true);
+    document.querySelector(".sd-form")?.scrollIntoView({ behavior: "smooth" });
   };
 
-  /* ================= UPDATE ================= */
-  const handleUpdate = async () => {
+  const remove = async () => {
+    setBusy("Deleting…");
     try {
-      setLoading(true);
-
-      await updateStory({
-        id: form.id,
-        file,
-        name: form.name,
-        title: form.title,
-        story: form.story,
-        existingImage: stories.find((s) => s.id === form.id)?.image_url,
-      });
-
-      // save the video link when there is one, or when the story had one and it was cleared
-      const had = stories.find((x) => x.id === form.id)?.video_url;
-      if (videoUrl.trim() || had) {
-        try {
-          await saveVideoLink(form.id, videoUrl);
-        } catch (err) {
-          alert("The story was updated, but its video link could not be saved. Make sure the video_url column exists (see the SQL note).\n\n" + (err.message || ""));
-        }
-      }
-
-      await fetchStories();
-      reset();
+      await deleteStory(toDelete.id);
+      if (form.id === toDelete.id) reset();
+      setResult({ ok: true, text: "Story deleted." });
     } catch (err) {
-      alert("UPDATE FAILED: " + err.message);
-    } finally {
-      setLoading(false);
+      fail(`Not deleted: ${err.message}`);
     }
-  };
-
-  /* ================= DELETE ================= */
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this story permanently?")) return;
-
-    await deleteStory(id);
-    fetchStories();
+    setToDelete(null);
+    await load();
+    setBusy("");
   };
 
   return (
-    <div className="story-dashboard sd-page">
+    <div className="up-page">
+      <p className="up-lead">
+        Each system has its own stories and videos.{" "}
+        <a href={`/product/${current.key}`} target="_blank" rel="noreferrer">View the {current.label} page</a>
+      </p>
 
-      {/* ================= HEADER ================= */}
-      <div className="dashboard-header">
+      <Tabs value={current.key} onChange={openTab}
+        items={PRODUCTS.map((p) => ({ ...p, count: stories ? stories.filter((s) => productOf(s) === p.key).length : null }))} />
+
+      <Banner result={result} onClose={() => setResult(null)} />
+
+      <div className="sd-columns">
+        <div className="sd-form">
+          <SectionCard title={`${editing ? "Edit" : "New"} ${current.label} story`}>
+            <div className="sd-fields">
+              <Field label="Person’s name"><input name="name" value={form.name} onChange={change} /></Field>
+              <Field label="Story title"><input name="title" value={form.title} onChange={change} /></Field>
+              <Field label="Story" hint={`${form.story.length} characters`}>
+                <textarea name="story" rows="6" value={form.story} onChange={change} />
+              </Field>
+              <Field label="Photo"><input key={`p${round}`} type="file" accept="image/*" onChange={pickPhoto} /></Field>
+              {preview && <img className="sd-media" src={preview} alt="Preview" />}
+              <Field label="Upload a video" hint={`MP4, WebM or MOV, up to ${MAX_MB} MB`}>
+                <input key={`v${round}`} type="file" accept="video/mp4,video/webm,video/quicktime" onChange={pickVideo} />
+              </Field>
+              <Field label="Or paste a video link" hint="YouTube, Vimeo or a direct .mp4 link">
+                <input type="url" value={videoUrl} disabled={!!videoFile} onChange={(e) => setVideoUrl(e.target.value)} />
+              </Field>
+              {video && !videoFile && (video.kind === "embed"
+                ? <iframe className="sd-media" src={video.src} title="Video preview" allowFullScreen />
+                : <video className="sd-media" src={video.src} controls preload="metadata" />)}
+              <PrimaryButton block disabled={!!busy} onClick={save}>
+                {busy || (editing ? "Update story" : `Publish to ${current.label}`)}
+              </PrimaryButton>
+              {editing && <SecondaryButton block disabled={!!busy} onClick={reset}>Cancel</SecondaryButton>}
+            </div>
+          </SectionCard>
+        </div>
+
         <div>
-          <h2>Member stories</h2>
-          <p>
-            What you publish here appears on the Financial landing page
-            {stories.length > 0 ? ` (${stories.length} ${stories.length === 1 ? "story" : "stories"} so far)` : ""}.
-          </p>
-        </div>
-
-        <span className={editMode ? "badge edit" : "badge create"}>
-          {editMode ? "Editing a story" : "New story"}
-        </span>
-      </div>
-
-      <div className="sd-layout">
-
-        {/* ================= FORM PANEL ================= */}
-        <div className="form-card">
-
-          <div className="form-grid">
-
-            <label className="sd-field">
-              <span>Member name</span>
-              <input
-                name="name"
-                placeholder="e.g. Jane Wanjiku"
-                value={form.name}
-                onChange={handleChange}
-              />
-            </label>
-
-            <label className="sd-field">
-              <span>Story title</span>
-              <input
-                name="title"
-                placeholder="e.g. From savings to a new shop"
-                value={form.title}
-                onChange={handleChange}
-              />
-            </label>
-
-            <label className="sd-field sd-wide">
-              <span>Story <em>{form.story.length} characters</em></span>
-              <textarea
-                name="story"
-                placeholder="Member success story..."
-                value={form.story}
-                onChange={handleChange}
-              />
-            </label>
-
-            <label className="sd-field sd-wide">
-              <span>Photo</span>
-              <input type="file" accept="image/*" onChange={handleFile} />
-            </label>
-
-            <label className="sd-field sd-wide">
-              <span>Video link <em>optional</em></span>
-              <input
-                type="url"
-                inputMode="url"
-                placeholder="Paste a YouTube, Vimeo or .mp4 link"
-                value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
-              />
-              {videoUrl.trim() && !video && (
-                <small className="sd-hint is-bad">That link is not supported. Use a https YouTube or Vimeo link, or a direct .mp4 link.</small>
-              )}
-              {video && <small className="sd-hint is-ok">✓ {video.label} video found. It will play on the Financial page.</small>}
-            </label>
-
+          {stories === null && <LoadingState message="Loading stories…" />}
+          {stories !== null && shown.length === 0 && (
+            <SectionCard><EmptyState title={`No ${current.label} stories yet`} message="Add the first one with the form." /></SectionCard>
+          )}
+          <div className="sd-list">
+            {shown.map((s) => (
+              <SectionCard key={s.id} title={s.name} subtitle={s.title}
+                actions={s.video_url ? <StatusBadge tone="success">Video</StatusBadge> : null}>
+                {s.image_url && <img className="sd-photo" src={s.image_url} alt="" loading="lazy" />}
+                <p className="sd-excerpt">{s.story}</p>
+                <div className="sd-actions">
+                  <SecondaryButton disabled={!!busy} onClick={() => startEdit(s)}>Edit</SecondaryButton>
+                  <SecondaryButton disabled={!!busy} onClick={() => setToDelete(s)}>Delete</SecondaryButton>
+                </div>
+              </SectionCard>
+            ))}
           </div>
-
-          {preview && (
-            <div className="image-preview">
-              <img src={preview} alt="preview" />
-            </div>
-          )}
-
-          {video && (
-            <div className="image-preview sd-video">
-              {video.kind === "embed" ? (
-                <iframe src={video.src} title="Video preview" loading="lazy" allow="encrypted-media; picture-in-picture" allowFullScreen />
-              ) : (
-                <video src={video.src} controls preload="metadata" />
-              )}
-            </div>
-          )}
-
-          <div className="btn-row">
-
-            {!editMode ? (
-              <button onClick={handleCreate} disabled={loading}>
-                {loading ? "Creating..." : "➕ Create Story"}
-              </button>
-            ) : (
-              <>
-                <button onClick={handleUpdate} disabled={loading}>
-                  {loading ? "Updating..." : "💾 Update Story"}
-                </button>
-
-                <button className="cancel" onClick={reset}>
-                  Cancel
-                </button>
-              </>
-            )}
-
-          </div>
-
-        </div>
-
-        {/* ================= STORIES GRID ================= */}
-        <div className="stories-grid">
-
-          {stories.length === 0 ? (
-            <div className="empty">No stories yet. The first one you create will show here.</div>
-          ) : (
-            stories.map((s) => (
-              <div className={`story-card${editMode && form.id === s.id ? " is-editing" : ""}`} key={s.id}>
-
-                <div className="sd-thumb">
-                  {s.image_url ? <img src={s.image_url} alt="" /> : <div className="sd-noimg">No photo</div>}
-                  {s.video_url && <span className="sd-vbadge">▶ Video</span>}
-                </div>
-
-                <div className="story-body">
-                  <h4>{s.name}</h4>
-                  <span className="title">{s.title}</span>
-                  <p>{s.story?.slice(0, 90)}...</p>
-                </div>
-
-                <div className="story-actions">
-
-                  <button onClick={() => startEdit(s)}>
-                    ✏️ Edit
-                  </button>
-
-                  <button
-                    className="danger"
-                    onClick={() => handleDelete(s.id)}
-                  >
-                    🗑 Delete
-                  </button>
-
-                </div>
-
-              </div>
-            ))
-          )}
-
         </div>
       </div>
 
+      <ConfirmDialog open={!!toDelete} danger busy={!!busy} title="Delete this story?"
+        message={toDelete ? `“${toDelete.title}” will be removed from the ${current.label} page for good.` : ""}
+        confirmLabel="Delete" onConfirm={remove} onCancel={() => setToDelete(null)} />
     </div>
   );
 }

@@ -1,0 +1,6 @@
+.sd-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.sd-tabs button { min-height: 44px; padding: 0 18px; border-radius: 99px; border: 1.5px solid #0e4b35; background: #fff; color: #0e4b35; font-weight: 700; cursor: pointer; }
+.sd-tabs button[aria-pressed="true"] { background: #0e4b35; color: #fff; }
+.sd-tabs span { margin-left: 6px; opacity: .7; }
+.sd-msg { margin-bottom: 14px; font-weight: 700; color: #17653f; }
+.sd-msg.is-bad { color: #b42318; }
